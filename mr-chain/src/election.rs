@@ -2,7 +2,7 @@
 //!
 //! The election weight uses the bandwidth **measured by the probes**, not the paid one. With the paid one,
 //! a relay could self-traffic just enough to beat the others, get into the committee and earn more per
-//! block than it burned (a finding of the simulator; `DECISIONES.md`, B).
+//! block than it burned (a finding of the simulator; `DECISIONS.md`, B).
 //!
 //! The chain uses Aura with the committee's weights (`pallet-mr-committee`), which take `u64` weights per
 //! authority: exactly what [`committee`] gives. [`producer`] is the equivalent draw with a given

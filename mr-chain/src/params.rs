@@ -3,7 +3,7 @@
 //! The absolute amounts (bond, credit, names) are set in proportion to the supply (WP 7.1): if the cap
 //! changes they have to be rescaled.
 //!
-//! Those marked "WP" are set by the whitepaper; the rest are provisional (see `DECISIONES.md`, B and C).
+//! Those marked "WP" are set by the whitepaper; the rest are provisional (see `DECISIONS.md`, B and C).
 
 use alloc::vec;
 use alloc::vec::Vec;
