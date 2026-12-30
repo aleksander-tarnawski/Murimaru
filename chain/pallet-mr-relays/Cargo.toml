@@ -1,0 +1,24 @@
+[package]
+name = "pallet-mr-relays"
+version = "0.1.0"
+edition = "2021"
+description = "Murimaru relay bonds as a Substrate pallet"
+
+[dependencies]
+mr-chain = { path = "../../mr-chain" }
+mr-id = { path = "../../mr-id", default-features = false }
+mr-support = { path = "../mr-support", default-features = false }
+codec = { package = "parity-scale-codec", version = "3", default-features = false, features = ["derive", "max-encoded-len"] }
+scale-info = { version = "2", default-features = false, features = ["derive"] }
+frame-support = { version = "51", default-features = false }
+frame-system = { version = "51", default-features = false }
+
+[dev-dependencies]
+mr-id = { path = "../../mr-id" }
+pallet-balances = "53"
+sp-runtime = "51"
+sp-io = "*"
+
+[features]
+default = ["std"]
+std = ["codec/std", "scale-info/std", "frame-support/std", "frame-system/std", "mr-support/std"]

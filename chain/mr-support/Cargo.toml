@@ -1,0 +1,13 @@
+[package]
+name = "mr-support"
+version = "0.1.0"
+edition = "2021"
+description = "Common pieces of the Murimaru pallets"
+
+[dependencies]
+mr-chain = { path = "../../mr-chain" }
+frame-support = { version = "51", default-features = false }
+
+[features]
+default = ["std"]
+std = ["frame-support/std"]

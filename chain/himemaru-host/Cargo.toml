@@ -1,0 +1,16 @@
+[package]
+name = "himemaru-host"
+version = "0.1.0"
+edition = "2021"
+description = "Node functions for Himemaru: the runtime asks the node to verify MatRiCT+ proofs"
+
+[dependencies]
+sp-runtime-interface = { version = "39", default-features = false }
+mr-matrict = { path = "../../mr-matrict", optional = true }
+
+[features]
+default = ["std"]
+std = ["sp-runtime-interface/std", "dep:mr-matrict"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(substrate_runtime)'] }

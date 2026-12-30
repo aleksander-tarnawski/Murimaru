@@ -1,0 +1,31 @@
+[package]
+name = "pallet-mr-bandwidth"
+version = "0.1.0"
+edition = "2021"
+description = "Murimaru Proof of Bandwidth: direct bandwidth payment, scoring, rewards and committee"
+
+[dependencies]
+mr-chain = { path = "../../mr-chain" }
+mr-account = { path = "../../mr-account", default-features = false }
+mr-support = { path = "../mr-support", default-features = false }
+mr-himemaru = { path = "../../mr-himemaru" }
+pallet-mr-relays = { path = "../pallet-mr-relays", default-features = false }
+codec = { package = "parity-scale-codec", version = "3", default-features = false, features = ["derive", "max-encoded-len"] }
+scale-info = { version = "2", default-features = false, features = ["derive"] }
+frame-support = { version = "51", default-features = false }
+frame-system = { version = "51", default-features = false }
+sp-core = { version = "45", default-features = false }
+sp-io = { version = "51", default-features = false }
+
+[dev-dependencies]
+mr-account = { path = "../../mr-account" }
+mr-id = { path = "../../mr-id" }
+pallet-balances = "53"
+sp-runtime = "51"
+
+[features]
+default = ["std"]
+std = [
+    "codec/std", "scale-info/std", "frame-support/std", "frame-system/std", "mr-support/std",
+    "pallet-mr-relays/std", "sp-core/std", "sp-io/std",
+]

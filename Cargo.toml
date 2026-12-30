@@ -1,0 +1,5 @@
+[workspace]
+members = ["mr-addr", "mr-crypto", "mr-cell", "mr-desc", "mr-hs", "mr-net", "mr-node", "mr-chain", "mr-id", "mr-account", "mr-matrict", "mr-himemaru"]
+# The pallets go in their own workspace: that way Substrate does not weigh on the rest.
+exclude = ["chain"]
+resolver = "2"

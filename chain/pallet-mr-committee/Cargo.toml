@@ -1,0 +1,38 @@
+[package]
+name = "pallet-mr-committee"
+version = "0.1.0"
+edition = "2021"
+description = "Murimaru committee: the chosen relays produce and finalize the blocks"
+
+[dependencies]
+mr-chain = { path = "../../mr-chain" }
+mr-support = { path = "../mr-support", default-features = false }
+pallet-mr-relays = { path = "../pallet-mr-relays", default-features = false }
+pallet-mr-bandwidth = { path = "../pallet-mr-bandwidth", default-features = false }
+codec = { package = "parity-scale-codec", version = "3", default-features = false, features = ["derive", "max-encoded-len"] }
+scale-info = { version = "2", default-features = false, features = ["derive"] }
+frame-support = { version = "51", default-features = false }
+frame-system = { version = "51", default-features = false }
+pallet-aura = { version = "51", default-features = false }
+pallet-mr-finality = { path = "../pallet-mr-finality", default-features = false }
+mr-block-key = { path = "../mr-block-key", default-features = false }
+sp-consensus-aura = { version = "0.52", default-features = false }
+sp-io = { version = "51", default-features = false }
+sp-core = { version = "45", default-features = false }
+sp-runtime = { version = "51", default-features = false }
+
+pallet-timestamp = { version = "51", default-features = false }
+
+[dev-dependencies]
+mr-id = { path = "../../mr-id" }
+pallet-balances = "53"
+sp-keystore = "0.51"
+
+[features]
+default = ["std"]
+std = [
+    "codec/std", "scale-info/std", "frame-support/std", "frame-system/std", "mr-support/std",
+    "pallet-aura/std", "pallet-mr-finality/std", "mr-block-key/std", "pallet-mr-relays/std",
+    "pallet-mr-bandwidth/std", "sp-consensus-aura/std", "sp-io/std", "sp-core/std", "sp-runtime/std",
+    "pallet-timestamp/std",
+]

@@ -1,0 +1,30 @@
+[package]
+name = "murimaru-client"
+version = "0.1.0"
+edition = "2021"
+description = "The Murimaru private network joined to its chain: relays, services and visits paid with $MRMR"
+
+[[bin]]
+name = "murimaru"
+path = "src/main.rs"
+
+[dependencies]
+mr-account = { path = "../../mr-account" }
+mr-addr = { path = "../../mr-addr" }
+mr-cell = { path = "../../mr-cell" }
+mr-chain = { path = "../../mr-chain" }
+mr-crypto = { path = "../../mr-crypto" }
+mr-desc = { path = "../../mr-desc" }
+mr-hs = { path = "../../mr-hs" }
+mr-himemaru = { path = "../../mr-himemaru", features = ["wallet"] }
+mr-matrict = { path = "../../mr-matrict" }
+mr-block-key = { path = "../mr-block-key" }
+sha3 = "0.10"
+mr-id = { path = "../../mr-id" }
+mr-net = { path = "../../mr-net" }
+mr-node = { path = "../../mr-node" }
+blake3 = "1"
+scale-decode = { version = "0.16.2", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+subxt = { version = "0.51.1", features = ["reconnecting-rpc-client"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "sync", "time", "signal", "net", "io-util"] }

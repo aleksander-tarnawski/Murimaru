@@ -1,0 +1,16 @@
+{
+  "name": "TesutonettoWAN",
+  "id": "tesutonetto_wan",
+  "ticker": "tMRMR1",
+  "launch_ms": 0,
+  "round_days": 8,
+  "authority": "FILL: ML-DSA-44 public block key of the VPS, from murimaru-node block-key",
+  "auditor": "FILL: tT address of the account that measures until there is a committee",
+  "admin": "FILL: tT address of the administrator (Sudo, faucet)",
+  "bootnodes": [
+    {
+      "address": "FILL: /dns/boot1.murimaru.xyz/tcp/30333/p2p/<PeerId>",
+      "id": "FILL: Hybrid node identifier of the VPS"
+    }
+  ]
+}

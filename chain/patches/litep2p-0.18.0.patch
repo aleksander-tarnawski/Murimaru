@@ -1,0 +1,594 @@
+diff -ruN a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -348,3 +348,14 @@
+ 
+ [profile.release]
+ debug = 2
++
++# Murimaru: paso poscuántico después del Noise (src/crypto/noise/pq.rs).
++[dependencies.mr-id]
++path = "../../../mr-id"
++
++[dependencies.ml-kem]
++version = "0.3"
++features = ["getrandom"]
++
++[dependencies.getrandom]
++version = "0.3"
+diff -ruN a/src/crypto/noise/mod.rs b/src/crypto/noise/mod.rs
+--- a/src/crypto/noise/mod.rs
++++ b/src/crypto/noise/mod.rs
+@@ -39,6 +39,7 @@
+     task::{Context, Poll},
+ };
+ 
++pub mod pq;
+ mod protocol;
+ mod x25519_spec;
+ 
+@@ -944,13 +945,29 @@
+             }
+         };
+ 
++        let identity_key = payload.identity_key.clone().ok_or(NegotiationError::PeerIdMissing)?;
+         let dh_remote_pubkey = noise.get_handshake_dh_remote_pubkey()?;
+         let peer = parse_and_verify_peer_id(payload, dh_remote_pubkey)?;
+ 
++        // Murimaru: paso poscuántico antes de entregar el canal (ver `pq`).
++        let remote_ed25519 = pq::remote_ed25519(&identity_key)?;
++        let handshake_hash = match noise.noise {
++            NoiseState::Handshake(ref h) => h.get_handshake_hash().to_vec(),
++            NoiseState::Transport(_) => return Err(NegotiationError::StateMismatch),
++        };
++        let mut noise = noise.into_transport()?;
++        let hybrid = match role {
++            Role::Dialer =>
++                pq::dialer(&mut io, &mut noise, keypair, &handshake_hash, &peer, &remote_ed25519).await?,
++            Role::Listener =>
++                pq::listener(&mut io, &mut noise, keypair, &handshake_hash, &peer, &remote_ed25519).await?,
++        };
++        tracing::debug!(target: LOG_TARGET, ?peer, hybrid = ?&hybrid[..8], "canal híbrido listo");
++
+         Ok((
+             NoiseSocket::new(
+                 io,
+-                noise.into_transport()?,
++                noise,
+                 max_read_ahead_factor,
+                 max_write_buffer_size,
+                 peer,
+diff -ruN a/src/crypto/noise/pq.rs b/src/crypto/noise/pq.rs
+--- a/src/crypto/noise/pq.rs
++++ b/src/crypto/noise/pq.rs
+@@ -0,0 +1,341 @@
++// Murimaru: paso poscuántico después del Noise XX (DECISIONES B101).
++//
++// El Noise XX de libp2p es clásico: X25519 para el secreto y Ed25519 para la identidad. Terminado ese
++// handshake, y ya dentro de su canal cifrado, se hace esto:
++//
++//   quien llama  -> quien atiende : ek                       (ML-KEM-768, nueva en cada conexión)
++//   quien atiende -> quien llama  : ct ‖ pk_A ‖ firma_A(T)    (encapsula para ek; ML-DSA-44)
++//   quien llama  -> quien atiende : pk_L ‖ firma_L(T)
++//
++// con T = SHA-256(dominio ‖ hash del handshake Noise ‖ ek ‖ ct). Las dos direcciones pasan a claves nuevas
++// derivadas del secreto ML-KEM y de T. Como ek y ct viajan cifrados con las claves clásicas, para leer el
++// tráfico hay que romper X25519 (para ver ct) y además ML-KEM-768 (para sacar el secreto de ct).
++//
++// La clave ML-DSA-44 sale de la misma semilla que la Ed25519 del nodo, como la de los relevos (`mr-id`), y
++// las dos juntas dan el identificador híbrido del nodo. Qué identificador se acepta para cada `PeerId` lo
++// decide el nodo con `set_peer_check`.
++
++use super::{NoiseContext, NoiseState, LOG_TARGET};
++use crate::{
++    crypto::{ed25519::Keypair, RemotePublicKey},
++    error::NegotiationError,
++    PeerId,
++};
++
++use futures::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
++use ml_kem::{Decapsulate, DecapsulationKey768, Encapsulate, EncapsulationKey768, KeyExport, TryKeyInit};
++use sha2::{Digest, Sha256};
++use zeroize::Zeroize;
++
++use std::sync::OnceLock;
++
++/// Nombre del protocolo de seguridad: distinto de `/noise`, así un nodo sin este paso no negocia.
++pub const PROTOCOL: &str = "/murimaru/noise-mlkem/1";
++
++const DOMAIN: &[u8] = b"murimaru-noise-pq-v1";
++const EK_LEN: usize = 1184;
++const CT_LEN: usize = 1088;
++const PROOF_LEN: usize = mr_id::ML_DSA_LEN + mr_id::LINK_SIG_LEN;
++
++/// Decide si se acepta a `peer` con este identificador híbrido.
++pub type PeerCheck = Box<dyn Fn(&PeerId, &[u8; 32]) -> Result<(), String> + Send + Sync>;
++
++static CHECK: OnceLock<PeerCheck> = OnceLock::new();
++
++/// Fija, una vez por proceso, quién decide qué identificador híbrido se acepta para cada vecino. Sin esto se
++/// verifica la firma ML-DSA pero no se compara con nada. Devuelve `false` si ya estaba fijado.
++pub fn set_peer_check(check: PeerCheck) -> bool {
++    CHECK.set(check).is_ok()
++}
++
++/// Claves ML-DSA-44 de un nodo, a partir de su clave Ed25519.
++pub fn identity(keypair: &Keypair) -> mr_id::RelayIdentity {
++    let mut seed = keypair.secret().to_bytes();
++    let id = mr_id::RelayIdentity::from_seed(&seed);
++    seed.zeroize();
++    id
++}
++
++/// Identificador híbrido del nodo: SHA3 de su Ed25519 y su ML-DSA-44.
++pub fn node_id(keypair: &Keypair) -> [u8; 32] {
++    identity(keypair).relay_id()
++}
++
++/// La clave Ed25519 de la identidad del vecino, que el Noise ya verificó.
++pub(super) fn remote_ed25519(identity_key: &[u8]) -> Result<[u8; 32], NegotiationError> {
++    match RemotePublicKey::from_protobuf_encoding(identity_key)? {
++        RemotePublicKey::Ed25519(key) => Ok(key.to_bytes()),
++        #[allow(unreachable_patterns)]
++        _ => Err(fail("la identidad del vecino no es Ed25519")),
++    }
++}
++
++fn fail(why: &str) -> NegotiationError {
++    tracing::debug!(target: LOG_TARGET, why, "paso poscuántico rechazado");
++    NegotiationError::BadSignature
++}
++
++fn transport(noise: &mut NoiseContext) -> Result<&mut snow::TransportState, NegotiationError> {
++    match noise.noise {
++        NoiseState::Transport(ref mut t) => Ok(t),
++        NoiseState::Handshake(_) => Err(NegotiationError::StateMismatch),
++    }
++}
++
++async fn send<S: AsyncWrite + Unpin>(
++    io: &mut S,
++    noise: &mut NoiseContext,
++    data: &[u8],
++) -> Result<(), NegotiationError> {
++    let mut out = vec![0u8; data.len() + 16];
++    let n = transport(noise)?.write_message(data, &mut out)?;
++    io.write_all(&(n as u16).to_be_bytes()).await?;
++    io.write_all(&out[..n]).await?;
++    io.flush().await?;
++    Ok(())
++}
++
++async fn recv<S: AsyncRead + Unpin>(
++    io: &mut S,
++    noise: &mut NoiseContext,
++    want: usize,
++) -> Result<Vec<u8>, NegotiationError> {
++    let mut len = [0u8; 2];
++    io.read_exact(&mut len).await?;
++    let len = u16::from_be_bytes(len) as usize;
++    if len != want + 16 {
++        return Err(fail("mensaje poscuántico de largo inesperado"));
++    }
++    let mut frame = vec![0u8; len];
++    io.read_exact(&mut frame).await?;
++    let mut out = vec![0u8; len];
++    let n = transport(noise)?.read_message(&frame, &mut out)?;
++    out.truncate(n);
++    Ok(out)
++}
++
++fn transcript(handshake_hash: &[u8], ek: &[u8], ct: &[u8]) -> [u8; 32] {
++    let mut h = Sha256::new();
++    h.update(DOMAIN);
++    h.update(handshake_hash);
++    h.update(ek);
++    h.update(ct);
++    h.finalize().into()
++}
++
++fn key(dir: &[u8], t: &[u8; 32], ss: &[u8]) -> [u8; 32] {
++    let mut h = Sha256::new();
++    h.update(DOMAIN);
++    h.update(dir);
++    h.update(t);
++    h.update(ss);
++    h.finalize().into()
++}
++
++fn proof(me: &mr_id::RelayIdentity, role: u8, t: &[u8; 32]) -> Vec<u8> {
++    let mut out = Vec::with_capacity(PROOF_LEN);
++    out.extend_from_slice(me.ml_dsa());
++    out.extend_from_slice(&me.sign_link(role, t));
++    out
++}
++
++fn verify(
++    peer: &PeerId,
++    ed25519: &[u8; 32],
++    role: u8,
++    t: &[u8; 32],
++    got: &[u8],
++) -> Result<[u8; 32], NegotiationError> {
++    let ml_dsa: [u8; mr_id::ML_DSA_LEN] =
++        got[..mr_id::ML_DSA_LEN].try_into().map_err(|_| fail("prueba corta"))?;
++    let id = mr_id::verify_link(ed25519, &ml_dsa, role, t, &got[mr_id::ML_DSA_LEN..])
++        .ok_or_else(|| fail("firma ML-DSA-44 no válida"))?;
++    if let Some(check) = CHECK.get() {
++        check(peer, &id).map_err(|why| fail(&why))?;
++    }
++    Ok(id)
++}
++
++fn rekey(noise: &mut NoiseContext, t: &[u8; 32], ss: &[u8]) -> Result<(), NegotiationError> {
++    let mut to_listener = key(b"i", t, ss);
++    let mut to_dialer = key(b"r", t, ss);
++    transport(noise)?.rekey_manually(Some(&to_listener), Some(&to_dialer));
++    to_listener.zeroize();
++    to_dialer.zeroize();
++    Ok(())
++}
++
++/// Lado de quien llama. Devuelve el identificador híbrido del vecino.
++pub(super) async fn dialer<S: AsyncRead + AsyncWrite + Unpin>(
++    io: &mut S,
++    noise: &mut NoiseContext,
++    keypair: &Keypair,
++    handshake_hash: &[u8],
++    peer: &PeerId,
++    remote_ed25519: &[u8; 32],
++) -> Result<[u8; 32], NegotiationError> {
++    let mut seed = [0u8; 64];
++    getrandom::fill(&mut seed).map_err(|_| fail("sin azar"))?;
++    let dk = DecapsulationKey768::from_seed(seed.into());
++    seed.zeroize();
++    let ek = dk.encapsulation_key().to_bytes();
++    let ek: &[u8] = ek.as_ref();
++    send(io, noise, ek).await?;
++
++    let reply = recv(io, noise, CT_LEN + PROOF_LEN).await?;
++    let (ct, theirs) = reply.split_at(CT_LEN);
++    let ss = dk.decapsulate_slice(ct).map_err(|_| fail("ct ML-KEM no válido"))?;
++    let t = transcript(handshake_hash, ek, ct);
++    let id = verify(peer, remote_ed25519, b's', &t, theirs)?;
++
++    send(io, noise, &proof(&identity(keypair), b'c', &t)).await?;
++    rekey(noise, &t, ss.as_ref())?;
++    Ok(id)
++}
++
++/// Lado de quien atiende. Devuelve el identificador híbrido del vecino.
++pub(super) async fn listener<S: AsyncRead + AsyncWrite + Unpin>(
++    io: &mut S,
++    noise: &mut NoiseContext,
++    keypair: &Keypair,
++    handshake_hash: &[u8],
++    peer: &PeerId,
++    remote_ed25519: &[u8; 32],
++) -> Result<[u8; 32], NegotiationError> {
++    let ek = recv(io, noise, EK_LEN).await?;
++    let ek_key = EncapsulationKey768::new_from_slice(&ek).map_err(|_| fail("ek ML-KEM no válida"))?;
++    let (ct, ss) = ek_key.encapsulate();
++    let ct: &[u8] = ct.as_ref();
++    let t = transcript(handshake_hash, &ek, ct);
++
++    let mut reply = Vec::with_capacity(CT_LEN + PROOF_LEN);
++    reply.extend_from_slice(ct);
++    reply.extend_from_slice(&proof(&identity(keypair), b's', &t));
++    send(io, noise, &reply).await?;
++
++    let theirs = recv(io, noise, PROOF_LEN).await?;
++    let id = verify(peer, remote_ed25519, b'c', &t, &theirs)?;
++    rekey(noise, &t, ss.as_ref())?;
++    Ok(id)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::{
++        config::Role,
++        crypto::{
++            ed25519::SecretKey,
++            noise::{handshake, HandshakeTransport, MAX_READ_AHEAD_FACTOR, MAX_WRITE_BUFFER_SIZE},
++        },
++    };
++    use tokio::net::{TcpListener, TcpStream};
++    use tokio_util::compat::{Compat, TokioAsyncReadCompatExt};
++
++    const T: std::time::Duration = std::time::Duration::from_secs(10);
++
++    fn key(n: u8) -> Keypair {
++        Keypair::from(SecretKey::try_from_bytes(&mut [n; 32]).unwrap())
++    }
++
++    /// Todos los tests comparten el proceso: este control rechaza solo al nodo de la clave 99.
++    fn install_check() {
++        let banned = PeerId::from_public_key(&key(99).public().into());
++        let _ = set_peer_check(Box::new(move |peer, _| {
++            if *peer == banned {
++                Err("vetado".into())
++            } else {
++                Ok(())
++            }
++        }));
++    }
++
++    async fn pair() -> (Compat<TcpStream>, Compat<TcpStream>) {
++        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
++        let (a, b) = tokio::join!(TcpStream::connect(listener.local_addr().unwrap()), listener.accept());
++        (a.unwrap().compat(), b.unwrap().0.compat())
++    }
++
++    #[tokio::test]
++    async fn both_sides_reach_the_hybrid_channel_and_data_flows() {
++        install_check();
++        let (a, b) = pair().await;
++        let (ka, kb) = (key(1), key(2));
++        let (ra, rb) = tokio::join!(
++            handshake(a, &ka, Role::Dialer, MAX_READ_AHEAD_FACTOR, MAX_WRITE_BUFFER_SIZE, T, HandshakeTransport::Tcp),
++            handshake(b, &kb, Role::Listener, MAX_READ_AHEAD_FACTOR, MAX_WRITE_BUFFER_SIZE, T, HandshakeTransport::Tcp),
++        );
++        let ((mut sa, pa), (mut sb, pb)) = (ra.unwrap(), rb.unwrap());
++        assert_eq!(pa, PeerId::from_public_key(&kb.public().into()));
++        assert_eq!(pb, PeerId::from_public_key(&ka.public().into()));
++
++        // En los dos sentidos, también mensajes de más de un cuadro, ya con las claves nuevas.
++        let big: Vec<u8> = (0..200_000u32).map(|i| i as u8).collect();
++        let (w, r) = tokio::join!(
++            async {
++                // De a 16 kB, como escribe yamux.
++                for piece in big.chunks(16 * 1024) {
++                    sa.write_all(piece).await.unwrap();
++                }
++                sa.flush().await.unwrap();
++            },
++            async { let mut got = vec![0u8; big.len()]; sb.read_exact(&mut got).await.unwrap(); got },
++        );
++        let _ = w;
++        assert_eq!(r, big);
++        sb.write_all(b"de vuelta").await.unwrap();
++        sb.flush().await.unwrap();
++        let mut back = [0u8; 9];
++        sa.read_exact(&mut back).await.unwrap();
++        assert_eq!(&back, b"de vuelta");
++    }
++
++    #[tokio::test]
++    async fn the_hybrid_id_joins_both_keys() {
++        let k = key(5);
++        let id = identity(&k);
++        assert_eq!(node_id(&k), mr_id::relay_id(&k.public().to_bytes(), id.ml_dsa()));
++        assert_ne!(node_id(&k), node_id(&key(6)));
++    }
++
++    #[tokio::test]
++    async fn a_peer_the_node_refuses_gets_no_channel() {
++        install_check();
++        let (a, b) = pair().await;
++        let (ka, kb) = (key(99), key(3));
++        let (ra, rb) = tokio::join!(
++            handshake(a, &ka, Role::Dialer, MAX_READ_AHEAD_FACTOR, MAX_WRITE_BUFFER_SIZE, T, HandshakeTransport::Tcp),
++            handshake(b, &kb, Role::Listener, MAX_READ_AHEAD_FACTOR, MAX_WRITE_BUFFER_SIZE, T, HandshakeTransport::Tcp),
++        );
++        assert!(rb.is_err(), "quien atiende aceptó a un vecino vetado");
++        // Quien llama termina su parte antes de que el otro decida; se entera en la primera lectura.
++        if let Ok((mut sa, _)) = ra {
++            let mut buf = [0u8; 1];
++            assert!(sa.read_exact(&mut buf).await.is_err(), "quien llama recibió datos");
++        }
++    }
++
++    #[tokio::test]
++    async fn a_classical_noise_peer_gets_no_channel() {
++        // Un vecino que termina el Noise XX y manda datos sin el paso poscuántico.
++        install_check();
++        let (mut a, b) = pair().await;
++        let kb = key(4);
++        let classic = async {
++            let mut noise = NoiseContext::new(&key(7), Role::Dialer).unwrap();
++            a.write_all(&noise.first_message(Role::Dialer).unwrap()).await.unwrap();
++            a.flush().await.unwrap();
++            noise.read_handshake_message(&mut a).await.unwrap();
++            a.write_all(&noise.second_message().unwrap()).await.unwrap();
++            a.flush().await.unwrap();
++            let mut noise = noise.into_transport().unwrap();
++            let _ = send(&mut a, &mut noise, b"hola, sin ML-KEM").await;
++            a
++        };
++        let (_a, rb) = tokio::join!(
++            classic,
++            handshake(b, &kb, Role::Listener, MAX_READ_AHEAD_FACTOR, MAX_WRITE_BUFFER_SIZE, T, HandshakeTransport::Tcp),
++        );
++        assert!(rb.is_err(), "se aceptó un canal solo clásico");
++    }
++}
+diff -ruN a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -80,6 +80,11 @@
+ pub mod codec;
+ pub mod config;
+ pub mod crypto;
++
++/// Murimaru: el paso poscuántico después del Noise (DECISIONES B101).
++pub mod murimaru {
++    pub use crate::crypto::noise::pq::{node_id, set_peer_check, PeerCheck, PROTOCOL};
++}
+ pub mod error;
+ pub mod executor;
+ pub mod protocol;
+@@ -171,12 +176,30 @@
+     /// Create new [`Litep2p`].
+     pub fn new(mut litep2p_config: Litep2pConfig) -> crate::Result<Litep2p> {
+         let local_peer_id = PeerId::from_public_key(&litep2p_config.keypair.public().into());
++        // Murimaru: el identificador híbrido (Ed25519 + ML-DSA-44) que los demás van a ver.
++        let hybrid = crate::crypto::noise::pq::node_id(&litep2p_config.keypair);
++        tracing::info!(
++            target: "murimaru::red",
++            "Hybrid node identifier: {}",
++            hybrid.iter().map(|b| format!("{b:02x}")).collect::<String>()
++        );
+         let bandwidth_sink = BandwidthSink::new();
+         let mut listen_addresses = vec![];
+ 
++        // Murimaru: WebRTC autentica con DTLS, que es clásico, y no pasa por el paso poscuántico.
++        #[cfg(feature = "webrtc")]
++        if litep2p_config.webrtc.is_some() {
++            return Err(Error::Other(
++                "WebRTC no está disponible en Murimaru: su DTLS es clásico".to_string(),
++            ));
++        }
++
+         let (resolver_config, mut resolver_opts) = if litep2p_config.use_system_dns_config {
+-            hickory_resolver::system_conf::read_system_conf()
+-                .map_err(|error| Error::CannotReadSystemDnsConfig(DnsInitError::new(error)))?
++            // Murimaru: sin servidor DNS configurado se arranca igual; solo fallan los nombres.
++            hickory_resolver::system_conf::read_system_conf().unwrap_or_else(|error| {
++                tracing::warn!(target: LOG_TARGET, ?error, "sin configuración DNS del sistema: no se resolverán nombres");
++                (ResolverConfig::from_parts(None, vec![], vec![]), ResolverOpts::default())
++            })
+         } else {
+             (
+                 ResolverConfig::udp_and_tcp(&GOOGLE),
+diff -ruN a/src/transport/tcp/connection.rs b/src/transport/tcp/connection.rs
+--- a/src/transport/tcp/connection.rs
++++ b/src/transport/tcp/connection.rs
+@@ -433,7 +433,7 @@
+ 
+         // negotiate `noise`
+         let (stream, _) =
+-            Self::negotiate_protocol(stream, &role, vec!["/noise"], substream_open_timeout).await?;
++            Self::negotiate_protocol(stream, &role, vec![crate::crypto::noise::pq::PROTOCOL], substream_open_timeout).await?;
+ 
+         tracing::trace!(
+             target: LOG_TARGET,
+@@ -1284,7 +1284,7 @@
+ 
+             // attempt to negotiate yamux, skipping noise entirely
+             let (_protocol, _socket) =
+-                dialer_select_proto(dialer, vec!["/noise"], Version::V1).await.unwrap();
++                dialer_select_proto(dialer, vec![crate::crypto::noise::pq::PROTOCOL], Version::V1).await.unwrap();
+ 
+             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+         });
+@@ -1322,7 +1322,7 @@
+             let stream = TokioAsyncWriteCompatExt::compat_write(stream);
+ 
+             // negotiate noise but never actually send any handshake data
+-            let (_protocol, _socket) = listener_select_proto(stream, vec!["/noise"]).await.unwrap();
++            let (_protocol, _socket) = listener_select_proto(stream, vec![crate::crypto::noise::pq::PROTOCOL]).await.unwrap();
+ 
+             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+         });
+@@ -1480,7 +1480,7 @@
+ 
+             // negotiate noise
+             let (_protocol, stream) =
+-                dialer_select_proto(dialer, vec!["/noise"], Version::V1).await.unwrap();
++                dialer_select_proto(dialer, vec![crate::crypto::noise::pq::PROTOCOL], Version::V1).await.unwrap();
+ 
+             let keypair = Keypair::generate();
+ 
+@@ -1539,7 +1539,7 @@
+             let stream = TokioAsyncWriteCompatExt::compat_write(stream);
+ 
+             // negotiate noise
+-            let (_protocol, stream) = listener_select_proto(stream, vec!["/noise"]).await.unwrap();
++            let (_protocol, stream) = listener_select_proto(stream, vec![crate::crypto::noise::pq::PROTOCOL]).await.unwrap();
+ 
+             // do a noise handshake
+             let keypair = Keypair::generate();
+@@ -1622,7 +1622,7 @@
+ 
+             // negotiate noise
+             let (_protocol, stream) =
+-                dialer_select_proto(dialer, vec!["/noise"], Version::V1).await.unwrap();
++                dialer_select_proto(dialer, vec![crate::crypto::noise::pq::PROTOCOL], Version::V1).await.unwrap();
+ 
+             // do a noise handshake
+             let keypair = Keypair::generate();
+@@ -1675,7 +1675,7 @@
+             let stream = TokioAsyncWriteCompatExt::compat_write(stream);
+ 
+             // negotiate noise
+-            let (_protocol, stream) = listener_select_proto(stream, vec!["/noise"]).await.unwrap();
++            let (_protocol, stream) = listener_select_proto(stream, vec![crate::crypto::noise::pq::PROTOCOL]).await.unwrap();
+ 
+             // do a noise handshake
+             let keypair = Keypair::generate();
+diff -ruN a/src/transport/websocket/connection.rs b/src/transport/websocket/connection.rs
+--- a/src/transport/websocket/connection.rs
++++ b/src/transport/websocket/connection.rs
+@@ -320,7 +320,7 @@
+ 
+         // negotiate `noise`
+         let (stream, _) =
+-            Self::negotiate_protocol(stream, &role, vec!["/noise"], substream_open_timeout).await?;
++            Self::negotiate_protocol(stream, &role, vec![crate::crypto::noise::pq::PROTOCOL], substream_open_timeout).await?;
+ 
+         tracing::trace!(
+             target: LOG_TARGET,
+@@ -946,7 +946,7 @@
+             let (stream, _proto) = WebSocketConnection::negotiate_protocol(
+                 dialer,
+                 &Role::Dialer,
+-                vec!["/noise"],
++                vec![crate::crypto::noise::pq::PROTOCOL],
+                 std::time::Duration::from_secs(10),
+             )
+             .await
+@@ -1019,7 +1019,7 @@
+             let (stream, _proto) = WebSocketConnection::negotiate_protocol(
+                 dialer,
+                 &Role::Dialer,
+-                vec!["/noise"],
++                vec![crate::crypto::noise::pq::PROTOCOL],
+                 std::time::Duration::from_secs(10),
+             )
+             .await
+@@ -1074,7 +1074,7 @@
+             let (_stream, _proto) = WebSocketConnection::negotiate_protocol(
+                 stream,
+                 &Role::Listener,
+-                vec!["/noise"],
++                vec![crate::crypto::noise::pq::PROTOCOL],
+                 std::time::Duration::from_secs(10),
+             )
+             .await
+@@ -1153,7 +1153,7 @@
+             let (stream, _proto) = WebSocketConnection::negotiate_protocol(
+                 dialer,
+                 &Role::Dialer,
+-                vec!["/noise"],
++                vec![crate::crypto::noise::pq::PROTOCOL],
+                 std::time::Duration::from_secs(10),
+             )
+             .await
+@@ -1223,7 +1223,7 @@
+             let (stream, _proto) = WebSocketConnection::negotiate_protocol(
+                 stream,
+                 &Role::Listener,
+-                vec!["/noise"],
++                vec![crate::crypto::noise::pq::PROTOCOL],
+                 std::time::Duration::from_secs(10),
+             )
+             .await
+@@ -1323,7 +1323,7 @@
+             let (stream, _proto) = WebSocketConnection::negotiate_protocol(
+                 dialer,
+                 &Role::Dialer,
+-                vec!["/noise"],
++                vec![crate::crypto::noise::pq::PROTOCOL],
+                 std::time::Duration::from_secs(10),
+             )
+             .await
+@@ -1384,7 +1384,7 @@
+             let (stream, _proto) = WebSocketConnection::negotiate_protocol(
+                 stream,
+                 &Role::Listener,
+-                vec!["/noise"],
++                vec![crate::crypto::noise::pq::PROTOCOL],
+                 std::time::Duration::from_secs(10),
+             )
+             .await

@@ -1,0 +1,61 @@
+[package]
+name = "murimaru-node"
+version = "0.1.0"
+edition = "2021"
+authors = ["Murimaru"]
+description = "Murimaru node"
+
+[dependencies]
+murimaru-runtime = { path = "../runtime" }
+clap = { version = "4", features = ["derive"] }
+futures = { version = "0.3", features = ["thread-pool"] }
+jsonrpsee = { version = "0.26", features = ["server"] }
+
+# Without RocksDB (default-features = false): ParityDB is used, which is Rust and builds much faster.
+sc-cli = { version = "0.66", default-features = false }
+sc-service = { version = "0.65", default-features = false }
+sc-basic-authorship = "0.60"
+sc-client-api = "51"
+sc-consensus = "0.62"
+sc-consensus-aura = "0.63"
+sc-executor = "0.53"
+sc-network = "0.63"
+sc-offchain = "58"
+sc-telemetry = "34"
+sc-transaction-pool = "51"
+sc-transaction-pool-api = "50"
+sp-api = "46"
+sp-block-builder = "46"
+sp-blockchain = "49"
+sp-consensus-aura = "0.52"
+sp-keystore = "0.51"
+sp-core = "45"
+sp-genesis-builder = "0.27"
+sp-inherents = "46"
+sp-io = "51"
+himemaru-host = { path = "../himemaru-host" }
+mr-block-key = { path = "../mr-block-key" }
+pallet-mr-finality = { path = "../pallet-mr-finality" }
+pallet-mr-beacon = { path = "../pallet-mr-beacon" }
+pallet-mr-committee = { path = "../pallet-mr-committee" }
+codec = { package = "parity-scale-codec", version = "3" }
+sp-runtime = "51"
+sp-timestamp = "46"
+pallet-transaction-payment-rpc = "55"
+substrate-frame-rpc-system = "58"
+
+# Own message logger (no emojis)
+console = { version = "0.15", default-features = false }
+fdlimit = "0.3"
+log = "0.4"
+hex = "0.4"
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+futures-timer = "3"
+getrandom = "0.3"
+mr-account = { path = "../../mr-account" }
+# With Murimaru's patch (vendor/litep2p-0.18.0): the check of the peers' ML-DSA keys.
+litep2p = "0.18.0"
+sc-tracing = "51"
+sp-panic-handler = "13"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "tracing-log"] }

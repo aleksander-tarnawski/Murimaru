@@ -1,0 +1,5 @@
+# Al compilar para la cadena, los crates de Substrate usan esta marca para dejar fuera las partes de
+# nodo, que necesitan `std`. La pone `substrate-wasm-builder` al construir un runtime; aquí hace falta
+# para poder comprobar los pallets por separado.
+[target.wasm32v1-none]
+rustflags = ["--cfg", "substrate_runtime"]

@@ -1,0 +1,15 @@
+[package]
+name = "mr-account"
+version = "0.1.0"
+edition = "2021"
+description = "Murimaru accounts: hybrid Ed25519 + ML-DSA-44 signature and T / tT addresses"
+
+[dependencies]
+sha3 = { version = "0.10", default-features = false }
+ed25519-dalek = { version = "2", default-features = false }
+ml-dsa = { version = "0.1", default-features = false, features = ["zeroize"] }
+
+[features]
+default = ["sign"]
+# Secret part: used by the wallets, never by the chain.
+sign = []

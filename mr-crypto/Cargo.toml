@@ -1,0 +1,12 @@
+[package]
+name = "mr-crypto"
+version = "0.1.0"
+edition = "2021"
+description = "Hybrid X25519 + ML-KEM-768 handshake and layered encryption for Murimaru circuits"
+
+[dependencies]
+blake3 = "1"
+x25519-dalek = "2"
+ml-kem = { version = "0.3", features = ["getrandom"] }
+getrandom = "0.3"
+zeroize = "1"

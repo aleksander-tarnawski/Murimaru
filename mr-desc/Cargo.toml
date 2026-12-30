@@ -1,0 +1,11 @@
+[package]
+name = "mr-desc"
+version = "0.1.0"
+edition = "2021"
+description = "Murimaru hidden service descriptors: ML-DSA-44 signature, per-epoch encryption and storage ring"
+
+[dependencies]
+mr-addr = { path = "../mr-addr" }
+mr-crypto = { path = "../mr-crypto" }
+blake3 = "1"
+ml-dsa = { version = "0.1", features = ["alloc", "getrandom"] }

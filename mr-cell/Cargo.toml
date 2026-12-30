@@ -1,0 +1,9 @@
+[package]
+name = "mr-cell"
+version = "0.1.0"
+edition = "2021"
+description = "Fixed-size cells and telescoping circuits of Murimaru (no network: pure core)"
+
+[dependencies]
+mr-crypto = { path = "../mr-crypto" }
+zeroize = "1"

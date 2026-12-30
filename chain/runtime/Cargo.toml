@@ -1,0 +1,66 @@
+[package]
+name = "murimaru-runtime"
+version = "0.1.0"
+edition = "2021"
+description = "Murimaru runtime ($MRMR)"
+
+[dependencies]
+mr-chain = { path = "../../mr-chain" }
+mr-account = { path = "../../mr-account", default-features = false }
+pallet-mr-names = { path = "../pallet-mr-names", default-features = false }
+pallet-mr-relays = { path = "../pallet-mr-relays", default-features = false }
+pallet-mr-bandwidth = { path = "../pallet-mr-bandwidth", default-features = false }
+pallet-mr-committee = { path = "../pallet-mr-committee", default-features = false }
+pallet-mr-himemaru = { path = "../pallet-mr-himemaru", default-features = false }
+pallet-mr-finality = { path = "../pallet-mr-finality", default-features = false }
+pallet-mr-beacon = { path = "../pallet-mr-beacon", default-features = false }
+mr-block-key = { path = "../mr-block-key", default-features = false, features = ["serde"] }
+pallet-mr-network = { path = "../pallet-mr-network", default-features = false }
+
+codec = { package = "parity-scale-codec", version = "3", default-features = false, features = ["derive"] }
+scale-info = { version = "2", default-features = false, features = ["derive", "serde"] }
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
+
+frame-executive = { version = "51", default-features = false }
+frame-metadata-hash-extension = { version = "0.19", default-features = false }
+frame-support = { version = "51", default-features = false, features = ["experimental"] }
+frame-system = { version = "51", default-features = false }
+frame-system-rpc-runtime-api = { version = "46", default-features = false }
+pallet-aura = { version = "51", default-features = false }
+pallet-balances = { version = "53", default-features = false }
+pallet-sudo = { version = "52", default-features = false }
+pallet-timestamp = { version = "51", default-features = false }
+pallet-transaction-payment = { version = "52", default-features = false }
+pallet-transaction-payment-rpc-runtime-api = { version = "52", default-features = false }
+sp-api = { version = "46", default-features = false }
+sp-block-builder = { version = "46", default-features = false }
+sp-consensus-aura = { version = "0.52", default-features = false, features = ["serde"] }
+sp-core = { version = "45", default-features = false, features = ["serde"] }
+sp-genesis-builder = { version = "0.27", default-features = false }
+sp-inherents = { version = "46", default-features = false }
+sp-keyring = { version = "51", default-features = false }
+sp-offchain = { version = "46", default-features = false }
+sp-runtime = { version = "51", default-features = false, features = ["serde"] }
+sp-session = { version = "48", default-features = false }
+sp-transaction-pool = { version = "46", default-features = false }
+sp-version = { version = "49", default-features = false, features = ["serde"] }
+
+[dev-dependencies]
+mr-account = { path = "../../mr-account" }
+
+[build-dependencies]
+substrate-wasm-builder = { version = "37", optional = true }
+
+[features]
+default = ["std"]
+std = [
+    "codec/std", "scale-info/std", "serde_json/std",
+    "frame-executive/std", "frame-metadata-hash-extension/std", "frame-support/std", "frame-system/std",
+    "frame-system-rpc-runtime-api/std", "pallet-aura/std", "pallet-balances/std", 
+    "pallet-mr-bandwidth/std", "pallet-mr-committee/std", "pallet-mr-himemaru/std", "pallet-mr-names/std", "pallet-mr-relays/std", "pallet-sudo/std",
+    "pallet-timestamp/std", "pallet-transaction-payment/std",
+    "pallet-transaction-payment-rpc-runtime-api/std", "sp-api/std", "sp-block-builder/std",
+    "sp-consensus-aura/std", "pallet-mr-finality/std", "pallet-mr-beacon/std", "pallet-mr-network/std", "mr-block-key/std", "sp-core/std", "sp-genesis-builder/std",
+    "sp-inherents/std", "sp-keyring/std", "sp-offchain/std", "sp-runtime/std", "sp-session/std",
+    "sp-transaction-pool/std", "sp-version/std", "substrate-wasm-builder",
+]

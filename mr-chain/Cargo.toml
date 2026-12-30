@@ -1,0 +1,9 @@
+[package]
+name = "mr-chain"
+version = "0.1.0"
+edition = "2021"
+description = "Pure logic of the Murimaru chain ($MRMR): emission, bonds, Proof of Bandwidth, adaptive burn and .muri / .maru names"
+
+[dependencies]
+mr-addr = { path = "../mr-addr" }
+blake3 = { version = "1", default-features = false }

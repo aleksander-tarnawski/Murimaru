@@ -1,0 +1,13 @@
+[package]
+name = "mr-matrict"
+version = "0.1.0"
+edition = "2021"
+license = "MIT AND 0BSD"
+description = "MatRiCT+ n50 engine (xian-matrict) for Himemaru: lattice-based proofs of private payments"
+build = "build.rs"
+
+[build-dependencies]
+cc = "1.2"
+
+[dev-dependencies]
+sha2 = "0.10"

@@ -1,0 +1,14 @@
+[package]
+name = "mr-hs"
+version = "0.1.0"
+edition = "2021"
+description = "Murimaru hidden services: joins addresses, descriptors, ring, introduction and rendezvous"
+
+[dependencies]
+mr-addr = { path = "../mr-addr" }
+mr-crypto = { path = "../mr-crypto" }
+mr-cell = { path = "../mr-cell" }
+mr-desc = { path = "../mr-desc" }
+
+[dev-dependencies]
+blake3 = "1"

@@ -1,0 +1,16 @@
+[package]
+name = "mr-node"
+version = "0.1.0"
+edition = "2021"
+description = "Murimaru network runtime: relays and clients over real transport, with a static directory"
+
+[dependencies]
+mr-cell = { path = "../mr-cell" }
+mr-crypto = { path = "../mr-crypto" }
+mr-net = { path = "../mr-net" }
+mr-addr = { path = "../mr-addr" }
+mr-desc = { path = "../mr-desc" }
+mr-hs = { path = "../mr-hs" }
+mr-id = { path = "../mr-id" }
+blake3 = "1"
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "sync", "time", "signal"] }

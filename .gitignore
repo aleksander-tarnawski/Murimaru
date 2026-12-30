@@ -1,0 +1,13 @@
+target/
+node_modules/
+__pycache__/
+
+# Built by scripts/patches.sh from crates.io and chain/patches/
+chain/vendor/
+
+# Data folders hold secret keys (account, *.seed): never commit them
+murimaru-data/
+*.seed
+account
+in-use
+node-key

@@ -1,0 +1,15 @@
+[workspace]
+members = ["runtime", "node", "client", "mr-support", "pallet-mr-names", "pallet-mr-relays", "pallet-mr-bandwidth", "pallet-mr-committee", "himemaru-host", "pallet-mr-himemaru", "mr-block-key", "pallet-mr-finality", "pallet-mr-beacon", "pallet-mr-network"]
+# What a plain `cargo test` builds: the pallets. The node is built with `-p murimaru-node`.
+default-members = ["mr-support", "pallet-mr-names", "pallet-mr-relays", "pallet-mr-bandwidth", "pallet-mr-committee", "himemaru-host", "pallet-mr-himemaru", "mr-block-key", "pallet-mr-finality", "pallet-mr-beacon", "pallet-mr-network"]
+resolver = "2"
+# Patched copies of crates.io crates (built by scripts/patches.sh).
+exclude = ["vendor"]
+
+[profile.release]
+panic = "unwind"
+
+# Murimaru (DECISIONS B101): litep2p with the post-quantum step after Noise. The folder is built by
+# scripts/patches.sh from the crates.io original and from patches/.
+[patch.crates-io]
+litep2p = { path = "vendor/litep2p-0.18.0" }

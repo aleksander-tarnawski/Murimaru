@@ -1,0 +1,36 @@
+[package]
+name = "pallet-mr-beacon"
+version = "0.1.0"
+edition = "2021"
+description = "Murimaru epoch seed: the committee commits to a secret and reveals it"
+
+[dependencies]
+mr-block-key = { path = "../mr-block-key", default-features = false }
+mr-chain = { path = "../../mr-chain" }
+pallet-mr-relays = { path = "../pallet-mr-relays", default-features = false }
+pallet-mr-finality = { path = "../pallet-mr-finality", default-features = false }
+pallet-mr-committee = { path = "../pallet-mr-committee", default-features = false }
+pallet-mr-bandwidth = { path = "../pallet-mr-bandwidth", default-features = false }
+codec = { package = "parity-scale-codec", version = "3", default-features = false, features = ["derive", "max-encoded-len"] }
+scale-info = { version = "2", default-features = false, features = ["derive"] }
+frame-support = { version = "51", default-features = false }
+frame-system = { version = "51", default-features = false }
+sp-runtime = { version = "51", default-features = false }
+sp-io = { version = "51", default-features = false }
+sp-api = { version = "46", default-features = false }
+
+[dev-dependencies]
+pallet-balances = "53"
+pallet-aura = "51"
+pallet-timestamp = "51"
+sp-core = "45"
+sp-keystore = "0.51"
+sp-consensus-aura = "0.52"
+mr-id = { path = "../../mr-id" }
+
+[features]
+default = ["std"]
+std = [
+    "codec/std", "scale-info/std", "frame-support/std", "frame-system/std", "sp-runtime/std", "sp-io/std",
+    "sp-api/std", "mr-block-key/std", "pallet-mr-relays/std", "pallet-mr-finality/std", "pallet-mr-committee/std", "pallet-mr-bandwidth/std",
+]

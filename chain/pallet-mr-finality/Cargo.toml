@@ -1,0 +1,25 @@
+[package]
+name = "pallet-mr-finality"
+version = "0.1.0"
+edition = "2021"
+description = "Murimaru finality: checkpoints the committee votes on with ML-DSA (Casper FFG)"
+
+[dependencies]
+mr-block-key = { path = "../mr-block-key", default-features = false }
+codec = { package = "parity-scale-codec", version = "3", default-features = false, features = ["derive", "max-encoded-len"] }
+scale-info = { version = "2", default-features = false, features = ["derive"] }
+frame-support = { version = "51", default-features = false }
+frame-system = { version = "51", default-features = false }
+sp-runtime = { version = "51", default-features = false }
+sp-core = { version = "45", default-features = false }
+sp-api = { version = "46", default-features = false }
+
+[dev-dependencies]
+sp-io = "*"
+
+[features]
+default = ["std"]
+std = [
+    "codec/std", "scale-info/std", "frame-support/std", "frame-system/std", "sp-runtime/std", "sp-core/std",
+    "sp-api/std", "mr-block-key/std",
+]
