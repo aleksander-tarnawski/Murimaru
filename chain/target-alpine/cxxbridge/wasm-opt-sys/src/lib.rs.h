@@ -1,0 +1,1 @@
+/src/chain/target-alpine/release/build/wasm-opt-sys/7a5d43ddfdaf7dba/out/cxxbridge/include/wasm-opt-sys/src/lib.rs.h

@@ -223,7 +223,7 @@ pub async fn gateway(mut gates: mpsc::UnboundedReceiver<GateBytes>, keeper: Gate
             match TcpStream::connect(&rpc).await {
                 Ok(tcp) => {
                     let keeper = keeper.clone();
-                    let pipe = pipe_to(tcp, move |b| keeper.reply(circuit, b), MAX_RELAY_PAYLOAD);
+                    let pipe = pipe_to(tcp, rpc.clone(), move |b| keeper.reply(circuit, b), MAX_RELAY_PAYLOAD);
                     open.insert(circuit, pipe);
                 }
                 Err(e) => {
@@ -239,18 +239,42 @@ pub async fn gateway(mut gates: mpsc::UnboundedReceiver<GateBytes>, keeper: Gate
     }
 }
 
-/// Joins a connection to the node with a pipe: what arrives through the returned channel goes to the node,
-/// and what the node answers goes out through `back`, in pieces of `chunk`. When the node closes it says
-/// so with an empty piece. Aborting the returned task cuts the connection.
+/// Largest request head kept while looking for its end; past it, the bytes go as they are.
+const MAX_HEAD: usize = 16 * 1024;
+
+/// Joins a connection to the node `host` (`host:port`) with a pipe: what arrives through the returned
+/// channel goes to the node, and what the node answers goes out through `back`, in pieces of `chunk`. When
+/// the node closes it says so with an empty piece. Aborting the returned task cuts the connection.
+///
+/// The `Host` of the first request is set to the node's own: the program on the other end wrote that of
+/// its local port, and a node that is not in development mode refuses any `Host` but its own.
 pub fn pipe_to(
     tcp: TcpStream,
+    host: String,
     back: impl Fn(Vec<u8>) + Send + 'static,
     chunk: usize,
 ) -> (mpsc::UnboundedSender<Vec<u8>>, tokio::task::JoinHandle<()>) {
     let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
     let (mut read, mut write) = tcp.into_split();
     let writer = tokio::spawn(async move {
+        let mut head = Some(Vec::new());
         while let Some(data) = rx.recv().await {
+            let data = match head.as_mut() {
+                None => data,
+                Some(buf) => {
+                    buf.extend_from_slice(&data);
+                    match buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        Some(end) => {
+                            let mut out = with_host(&buf[..end + 4], &host);
+                            out.extend_from_slice(&buf[end + 4..]);
+                            head = None;
+                            out
+                        }
+                        None if buf.len() > MAX_HEAD => head.take().unwrap_or_default(),
+                        None => continue,
+                    }
+                }
+            };
             if write.write_all(&data).await.is_err() {
                 break;
             }
@@ -270,9 +294,32 @@ pub fn pipe_to(
     (tx, reader)
 }
 
+/// The request head `head` (ending in an empty line) with its `Host` set to `host`.
+fn with_host(head: &[u8], host: &str) -> Vec<u8> {
+    let text = String::from_utf8_lossy(head);
+    let mut out = String::with_capacity(head.len() + host.len());
+    for line in text.split_inclusive("\r\n") {
+        if line.len() >= 5 && line[..5].eq_ignore_ascii_case("host:") {
+            out.push_str("Host: ");
+            out.push_str(host);
+            out.push_str("\r\n");
+        } else {
+            out.push_str(line);
+        }
+    }
+    out.into_bytes()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_host_becomes_the_nodes_own() {
+        let head = b"GET / HTTP/1.1\r\nhost: 127.0.0.1:41234\r\nUpgrade: websocket\r\n\r\n";
+        let fixed = with_host(head, "127.0.0.1:9944");
+        assert_eq!(fixed, b"GET / HTTP/1.1\r\nHost: 127.0.0.1:9944\r\nUpgrade: websocket\r\n\r\n");
+    }
 
     #[test]
     fn rpc_address_comes_from_a_local_ws_url() {

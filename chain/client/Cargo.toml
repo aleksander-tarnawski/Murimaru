@@ -9,6 +9,8 @@ name = "murimaru"
 path = "src/main.rs"
 
 [dependencies]
+# Only to read the list of relays of a known network (src/networks.rs).
+ureq = { version = "2", default-features = false, features = ["tls"] }
 mr-account = { path = "../../mr-account" }
 mr-addr = { path = "../../mr-addr" }
 mr-cell = { path = "../../mr-cell" }

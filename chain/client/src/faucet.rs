@@ -5,6 +5,11 @@
 //! an address gets coins once per day, and one IP address at most `per_ip` times per day. The limits live in
 //! memory; restarting the faucet forgets them, which on a test network is acceptable.
 //!
+//! It also serves `/relays.txt`: the directory lines of the registered relays, read from the chain, so that
+//! `murimaru` can reach the network's bootstrap gates without being given a file (DECISIONS B106). And with
+//! `--fund`, it tops up a few accounts at the start of each round (the server's own relay, whose bond would
+//! otherwise run out when balances start from zero).
+//!
 //! It refuses to run on the main network.
 
 use crate::chain::{bytes, Call, Chain};
@@ -27,8 +32,10 @@ pub struct Options {
     pub per_ip: u32,
     /// Shown name of the coin, e.g. "tMRMR1".
     pub ticker: String,
-    /// Trust the first address of `X-Forwarded-For` (only behind your own reverse proxy).
+    /// Trust the last address of `X-Forwarded-For` (only behind your own reverse proxy).
     pub behind_proxy: bool,
+    /// Accounts kept at least at this balance, checked when the faucet starts (each round).
+    pub fund: Vec<([u8; 32], Amount)>,
 }
 
 #[derive(Default)]
@@ -136,6 +143,7 @@ pub async fn run(chain: Arc<Chain>, o: Options) -> Result<(), String> {
     }
     let listener = TcpListener::bind(o.listen).await.map_err(|e| format!("cannot listen on {}: {e}", o.listen))?;
     println!("{}", t!("Faucet at http://{} ({} per request).", "Grifo en http://{} ({} por pedido).", o.listen, show(o.amount, &o.ticker)));
+    top_up(&chain, &o).await;
     let o = Arc::new(o);
     let limits = Arc::new(Mutex::new(Limits::default()));
     loop {
@@ -154,11 +162,49 @@ pub async fn run(chain: Arc<Chain>, o: Options) -> Result<(), String> {
             let answer = match (head.method.as_str(), path) {
                 ("GET" | "HEAD", "/") => Answer::page(200, page(&o, None)),
                 ("GET", "/claim") => claim(&chain, &o, &limits, &head.target, ip).await,
+                ("GET" | "HEAD", "/relays.txt") => relays(&chain).await,
                 _ => Answer::page(404, page(&o, Some(("There is nothing here.", false)))),
             };
             let answer = Answer { policy: Policy::Form, ..answer };
             let _ = http::write_answer(&mut stream, &answer, head.method == "HEAD").await;
         });
+    }
+}
+
+/// Tops up the accounts of `--fund` to their amount.
+async fn top_up(chain: &Chain, o: &Options) {
+    for (account, want) in &o.fund {
+        let shown = crate::account::show(*account, Network::Test);
+        let have = match chain.balance_of(*account).await {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("{}", t!("Faucet: cannot read the balance of {shown}: {e}", "Grifo: no se puede leer el saldo de {shown}: {e}"));
+                continue;
+            }
+        };
+        if have >= want.0 {
+            continue;
+        }
+        let to = Value::unnamed_variant("Id", [bytes(*account)]);
+        match chain.call(Call("Balances", "transfer_keep_alive", vec![to, Value::u128(want.0 - have)])).await {
+            Ok(_) => println!("{}", t!("Faucet: topped up {shown} to {}", "Grifo: recargada {shown} hasta {}", show(*want, &o.ticker))),
+            Err(e) => eprintln!("{}", t!("Faucet: could not top up {shown}: {e}", "Grifo: no se pudo recargar {shown}: {e}")),
+        }
+    }
+}
+
+/// The directory lines of the registered relays, as `murimaru` reads them (`relay ...`, one per line).
+async fn relays(chain: &Chain) -> Answer {
+    match chain.relays().await {
+        Ok(list) => {
+            let mut body = String::new();
+            for r in list {
+                body.push_str(&r.to_line());
+                body.push('\n');
+            }
+            Answer { status: 200, mime: "text/plain; charset=utf-8".into(), body: body.into_bytes(), policy: Policy::Own }
+        }
+        Err(e) => Answer { status: 503, mime: "text/plain; charset=utf-8".into(), body: e.into_bytes(), policy: Policy::Own },
     }
 }
 
@@ -247,6 +293,7 @@ mod tests {
             per_ip: 3,
             ticker: "tMRMR1".into(),
             behind_proxy: false,
+            fund: Vec::new(),
         };
         let html = page(&o, Some(("<script>", false)));
         assert!(html.contains("&lt;script&gt;") && !html.contains("<script>"));

@@ -2,6 +2,8 @@
 
 #[macro_use]
 mod lang;
+mod money;
+mod networks;
 mod access;
 mod faucet;
 mod account;
@@ -27,6 +29,7 @@ use std::time::Duration;
 
 use mr_chain::names::commitment;
 use mr_chain::Amount;
+use money::Money;
 use mr_crypto::random_bytes;
 use mr_node::cli::Args;
 use mr_node::to_hex;
@@ -86,18 +89,24 @@ Test networks:
       --listen 127.0.0.1:8080                where the page listens
       --amount \"20 MRMR\" --per-ip 3          per request, and requests per IP per day
       --behind-proxy yes                     take the IP from X-Forwarded-For (your own reverse proxy)
+      --fund tT…=\"100 MRMR\",tT…              keep these accounts at least at that balance (each round)
+                                             It also serves /relays.txt, the relays for --network
 
 To start a network, with an auditor account from the genesis (in development, //Alice):
   murimaru audit                           Measures the relays until there is a committee. Then they do
 
 Common options:
-  --node ws://127.0.0.1:9944   blockchain node. With a <...>.muri32 address it is reached through the
-                               Murimaru network, at the site that node publishes (murimaru service
-                               --node-rpc): nobody on the way sees what is sent. The first time it goes
-                               through the gate of a bootstrap relay, which sees the IP and a small
-                               access purse
+  --node <address>             blockchain node. Without it: the node on this machine if there is one;
+                               if not, the network (--network) through the Murimaru network, by the
+                               gate of one of its bootstrap relays, which sees the IP. With a
+                               ws://... address, that node. With a <...>.muri32 address, the site that
+                               node publishes (murimaru service --node-rpc): nobody on the way sees what
+                               is sent; the first time it goes through a bootstrap gate, which sees the
+                               IP and a small access purse
+  --network tesutonetto-wan    which network to reach when there is no node (default TesutonettoWAN)
   --bootstrap <file>           \"relay ...\" lines of the bootstrap relays (default <data>/bootstrap)
-  --data ./murimaru-data       data folder: account, keys and channels. One per running program
+  --data ~/.murimaru           data folder: account, keys and channels (or MURIMARU_DATA). One per
+                               running program
   --account-file <file>        account that pays (default <data>/account)
   --pay-from himemaru          where relays are paid from. By default from Himemaru, without showing
                                who pays (needs a private balance: murimaru shield). With terumaru, from
@@ -157,17 +166,24 @@ Redes de prueba:
       --listen 127.0.0.1:8080                dónde escucha la página
       --amount \"20 MRMR\" --per-ip 3          por pedido, y pedidos por IP por día
       --behind-proxy yes                     toma la IP de X-Forwarded-For (tu propio proxy web)
+      --fund tT…=\"100 MRMR\",tT…              mantiene esas cuentas con al menos ese saldo (cada ronda)
+                                             También sirve /relays.txt, los relevos para --network
 
 Para arrancar una red, con una cuenta auditora del génesis (en desarrollo, //Alice):
   murimaru audit                           Mide a los relevos hasta que haya comité. Después miden ellos
 
 Opciones comunes:
-  --node ws://127.0.0.1:9944   nodo de la cadena. Con una dirección <...>.muri32 se llega por la red de
-                               Murimaru, al sitio que publica ese nodo (murimaru service --node-rpc):
-                               nadie en el camino ve qué se manda. La primera vez se pasa por la puerta
-                               de un relevo de arranque, que ve la IP y una bolsa chica de acceso
+  --node <dirección>           nodo de la cadena. Sin esto: el nodo de esta máquina si hay uno; si no,
+                               la red (--network) por la red de Murimaru, por la puerta de uno de sus
+                               relevos de arranque, que ve la IP. Con una dirección ws://..., ese nodo.
+                               Con una dirección <...>.muri32, el sitio que publica ese nodo (murimaru
+                               service --node-rpc): nadie en el camino ve qué se manda; la primera vez
+                               se pasa por una puerta de arranque, que ve la IP y una bolsa chica de
+                               acceso
+  --network tesutonetto-wan    a qué red ir cuando no hay nodo (por defecto TesutonettoWAN)
   --bootstrap <archivo>        líneas «relay ...» de los relevos de arranque (por defecto <datos>/bootstrap)
-  --data ./murimaru-data       carpeta de datos: cuenta, claves y canales. Una por programa en marcha
+  --data ~/.murimaru           carpeta de datos: cuenta, claves y canales (o MURIMARU_DATA). Una por
+                               programa en marcha
   --account-file <archivo>     cuenta con la que se paga (por defecto, <datos>/account)
   --pay-from himemaru          de dónde se les paga a los relevos. Por defecto de Himemaru, sin que se
                                vea quién paga (hace falta saldo privado: murimaru shield). Con
@@ -196,6 +212,29 @@ async fn main() {
     }
 }
 
+/// The node `murimaru` looks for on this machine when no `--node` is given.
+const LOCAL_NODE: &str = "ws://127.0.0.1:9944";
+
+/// Whether a node answers on this machine (its port is open).
+async fn local_node_answers() -> bool {
+    let probe = tokio::net::TcpStream::connect("127.0.0.1:9944");
+    matches!(tokio::time::timeout(Duration::from_millis(500), probe).await, Ok(Ok(_)))
+}
+
+/// The data folder: `--data`, or `MURIMARU_DATA`, or `~/.murimaru` (B106).
+fn data_dir(given: Option<&str>) -> PathBuf {
+    if let Some(d) = given {
+        return PathBuf::from(d);
+    }
+    if let Some(d) = std::env::var_os("MURIMARU_DATA") {
+        return PathBuf::from(d);
+    }
+    match std::env::var_os("HOME") {
+        Some(home) => PathBuf::from(home).join(".murimaru"),
+        None => PathBuf::from("murimaru-data"),
+    }
+}
+
 /// A data folder belongs to one program: two would overwrite each other's vouchers.
 fn lock(dir: &Path, name: &str) -> Result<std::fs::File, String> {
     store::lock(dir, name)
@@ -210,7 +249,7 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
         return Err(t!("there is no command \"{command}\"; see murimaru help", "no existe la orden «{command}»; mirá murimaru help"));
     }
     wallet::set_funding(wallet::Funding::parse(args.get("pay-from"))?);
-    let dir = PathBuf::from(args.get("data").unwrap_or("murimaru-data"));
+    let dir = data_dir(args.get("data"));
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     // Looking at the account or registering a name does not touch the channels.
     let _lock = match command {
@@ -230,13 +269,21 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
         println!("{}", t!("Main network:  {}", "Red principal:   {}", account::show(id, mr_account::Network::Main)));
         return Ok(());
     }
-    let node = args.get("node").unwrap_or("ws://127.0.0.1:9944");
-    let chain = if access::is_site(node) {
+    let node = args.get("node").unwrap_or(LOCAL_NODE);
+    let chain = match args.get("node") {
         // Through the Murimaru network: first the gate of a bootstrap relay, then the node's site.
-        let boot = args.get("bootstrap").map(PathBuf::from).unwrap_or(dir.join("bootstrap"));
-        access::connect(&dir, node, &boot, &account_file, given.is_none()).await?
-    } else {
-        Arc::new(Chain::connect(node, account::load(&account_file, given.is_none())?).await?)
+        Some(site) if access::is_site(site) => {
+            let boot = args.get("bootstrap").map(PathBuf::from).unwrap_or(dir.join("bootstrap"));
+            access::connect(&dir, site, &boot, &account_file, given.is_none()).await?
+        }
+        Some(url) => Arc::new(Chain::connect(url, account::load(&account_file, given.is_none())?).await?),
+        // No node given: the one on this machine if it answers; if not, the network's bootstrap gate (B106).
+        None if local_node_answers().await => Arc::new(Chain::connect(LOCAL_NODE, account::load(&account_file, given.is_none())?).await?),
+        None => {
+            let known = networks::chosen(args.get("network"))?;
+            eprintln!("{}", t!("No node on this machine: going to {} through the Murimaru network.", "No hay un nodo en esta máquina: voy a {} por la red de Murimaru.", known.name));
+            access::connect_gate(networks::gates(known).await?, &account_file, given.is_none()).await?
+        }
     };
     let need = |what: &str| subject.ok_or(t!("{what} is missing; see murimaru help", "falta {what}; mirá murimaru help"));
     // Long-running commands follow the rounds of a test network: when the node moves to a new round
@@ -247,13 +294,13 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
 
     match command {
         "account" => {
-            println!("{}", t!("Account: {}\nBalance: {}", "Cuenta: {}\nSaldo: {}", chain.address(), Amount(chain.balance().await?)));
+            println!("{}", t!("Account: {}\nBalance: {}", "Cuenta: {}\nSaldo: {}", chain.address(), Money(chain.balance().await?)));
             Ok(())
         }
         "send" => {
             let to = need(lang::ts("the destination account", "la cuenta de destino"))?;
             let account = account::parse(to, chain.network())?;
-            let amount: Amount = args.require("amount")?.parse().map_err(|e| format!("--amount: {e}"))?;
+            let amount = money::parse(args.require("amount")?).map_err(|e| format!("--amount: {e}"))?;
             let to = Value::unnamed_variant("Id", [bytes(account)]);
             chain.call(Call("Balances", "transfer_keep_alive", vec![to, Value::u128(amount.0)])).await?;
             println!("{}", t!("Sent {amount} to {}", "Enviados {amount} a {}", account::show(account, chain.network())));
@@ -264,11 +311,8 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
             let options = relay::Options {
                 listen: addr(args.get("listen").unwrap_or("/ip4/127.0.0.1/tcp/9101"))?,
                 advertise: args.get("advertise").map(addr).transpose()?,
-                bond: args
-                    .get("bond")
-                    // The minimum bond: 15 on a public test network, 150 elsewhere (DECISIONS B102).
-                    .unwrap_or(if chain.public_test() { "15 MRMR" } else { "150 MRMR" })
-                    .parse::<Amount>()
+                // The minimum bond: 15 on a public test network, 150 elsewhere (DECISIONS B102).
+                bond: money::parse(args.get("bond").unwrap_or(if chain.public_test() { "15 MRMR" } else { "150 MRMR" }))
                     .map_err(|e| format!("--bond: {e}"))?
                     .0,
                 rotate: args.get_u64("rotate-secs", 86_400)?,
@@ -329,10 +373,24 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
                     .unwrap_or("127.0.0.1:8080")
                     .parse()
                     .map_err(|e| format!("--listen: {e}"))?,
-                amount: amount.parse().map_err(|e| format!("--amount: {e}"))?,
+                amount: Amount(money::parse(amount).map_err(|e| format!("--amount: {e}"))?.0),
                 per_ip: args.get("per-ip").unwrap_or("3").parse().map_err(|e| format!("--per-ip: {e}"))?,
-                ticker: args.get("ticker").unwrap_or("tMRMR1").to_string(),
+                ticker: args.get("ticker").map_or_else(|| money::ticker().to_string(), str::to_string),
                 behind_proxy: args.get("behind-proxy") == Some("yes"),
+                fund: args
+                    .get("fund")
+                    .map(|list| {
+                        list.split(',')
+                            .filter(|s| !s.trim().is_empty())
+                            .map(|item| {
+                                let (who, much) = item.split_once('=').unwrap_or((item, "100 MRMR"));
+                                let account = account::parse(who.trim(), mr_account::Network::Test)?;
+                                Ok((account, Amount(money::parse(much).map_err(|e| format!("--fund: {e}"))?.0)))
+                            })
+                            .collect::<Result<Vec<_>, String>>()
+                    })
+                    .transpose()?
+                    .unwrap_or_default(),
             };
             faucet::run(chain.clone(), options).await
         }
@@ -341,19 +399,19 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
             let mut purse = himemaru::PrivateWallet::load(&chain, &dir)?;
             purse.refresh(&chain).await?;
             let n = purse.coins().len();
-            println!("{}", t!("Private balance: {} in {n} note{}", "Saldo privado: {} en {n} nota{}", Amount(purse.balance()), if n == 1 { "" } else { "s" }));
+            println!("{}", t!("Private balance: {} in {n} note{}", "Saldo privado: {} en {n} nota{}", Money(purse.balance()), if n == 1 { "" } else { "s" }));
             if n == 1 {
                 println!("{}", lang::ts("A payment spends two notes: to spend, receive another payment or deposit (murimaru shield).", "Un pago gasta dos notas: para gastar, recibí otro pago o depositá (murimaru shield)."));
             }
-            println!("{}", t!("Reserve: {} notes, {} in total", "Reserva: {} notas, {} en total", chain.note_count().await?, Amount(chain.hidden().await?)));
+            println!("{}", t!("Reserve: {} notes, {} in total", "Reserva: {} notas, {} en total", chain.note_count().await?, Money(chain.hidden().await?)));
             Ok(())
         }
         "shield" => {
-            let amount: Amount = args.require("amount")?.parse().map_err(|e| format!("--amount: {e}"))?;
+            let amount = money::parse(args.require("amount")?).map_err(|e| format!("--amount: {e}"))?;
             let split = args.get("split").map_or(Ok(2), |s| s.parse().map_err(|_| lang::ts("--split: a number", "--split: un número").to_string()))?;
             let mut purse = himemaru::PrivateWallet::load(&chain, &dir)?;
-            purse.shield(&chain, himemaru::val(amount)?, split).await?;
-            println!("{}", t!("Deposited {amount} into Himemaru. Private balance: {}", "Depositados {amount} en Himemaru. Saldo privado: {}", Amount(purse.balance())));
+            purse.shield(&chain, himemaru::val(Amount(amount.0))?, split).await?;
+            println!("{}", t!("Deposited {amount} into Himemaru. Private balance: {}", "Depositados {amount} en Himemaru. Saldo privado: {}", Money(purse.balance())));
             Ok(())
         }
         "invoice" => {
@@ -373,30 +431,30 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
         }
         "pay" => {
             let invoice = himemaru::read_invoice(need(lang::ts("the invoice", "la factura"))?, &chain)?;
-            let amount: Amount = args.require("amount")?.parse().map_err(|e| format!("--amount: {e}"))?;
+            let amount = money::parse(args.require("amount")?).map_err(|e| format!("--amount: {e}"))?;
             let mut purse = himemaru::PrivateWallet::load(&chain, &dir)?;
             println!("{}", lang::ts("Building the proof (it may take a few seconds)...", "Armando la prueba (puede tardar unos segundos)..."));
-            let rest = purse.spend(&chain, mr_himemaru::wallet::Target::Invoice(&invoice), himemaru::val(amount)?).await?;
-            println!("{}", t!("Paid {amount} privately. Change: {}. Private balance: {}", "Pagados {amount} en privado. Vuelto: {}. Saldo privado: {}", Amount(rest.into()), Amount(purse.balance())));
+            let rest = purse.spend(&chain, mr_himemaru::wallet::Target::Invoice(&invoice), himemaru::val(Amount(amount.0))?).await?;
+            println!("{}", t!("Paid {amount} privately. Change: {}. Private balance: {}", "Pagados {amount} en privado. Vuelto: {}. Saldo privado: {}", Money(rest.into()), Money(purse.balance())));
             Ok(())
         }
         "unshield" => {
-            let amount: Amount = args.require("amount")?.parse().map_err(|e| format!("--amount: {e}"))?;
+            let amount = money::parse(args.require("amount")?).map_err(|e| format!("--amount: {e}"))?;
             let to = match args.get("to") {
                 Some(t) => account::parse(t, chain.network())?,
                 None => chain.account(),
             };
             let mut purse = himemaru::PrivateWallet::load(&chain, &dir)?;
             println!("{}", lang::ts("Building the proof (it may take a few seconds)...", "Armando la prueba (puede tardar unos segundos)..."));
-            let rest = purse.spend(&chain, mr_himemaru::wallet::Target::Account(to), himemaru::val(amount)?).await?;
+            let rest = purse.spend(&chain, mr_himemaru::wallet::Target::Account(to), himemaru::val(Amount(amount.0))?).await?;
             println!(
                 "{}",
                 t!(
                     "Withdrew {amount} to {}. Private change: {}. Private balance: {}",
                     "Retirados {amount} a {}. Vuelto privado: {}. Saldo privado: {}",
                     account::show(to, chain.network()),
-                    Amount(rest.into()),
-                    Amount(purse.balance())
+                    Money(rest.into()),
+                    Money(purse.balance())
                 )
             );
             Ok(())

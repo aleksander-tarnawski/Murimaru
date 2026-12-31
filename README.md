@@ -198,8 +198,14 @@ review of MatRiCT+. Details and known limits: DECISIONS B84 and B85.
 
 ### Reaching the chain through the network
 
-By default `murimaru` talks to the node over `ws://`, unencrypted: fine on the same computer. From afar, go
-through the Murimaru network (DECISIONS B99):
+Without `--node`, `murimaru` uses the node on this computer if there is one, and otherwise reaches
+TesutonettoWAN by itself through the bootstrap gate of one of its relays (DECISIONS B106). The account lives
+in `~/.murimaru` unless `--data` says otherwise, so from any computer this is enough:
+
+    murimaru account
+    murimaru send tT… --amount "5 tMRMR1"
+
+The gate relay sees your IP. To hide it, go to a node's site over the Murimaru network (DECISIONS B99):
 
     murimaru relay --gateway yes                         # a relay opens the bootstrap gate and prints its line
     murimaru service --node-rpc yes                      # next to the node: publishes access as a .muri32 site

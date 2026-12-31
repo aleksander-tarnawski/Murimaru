@@ -67,11 +67,15 @@ This creates your account (file `~/murimaru/wallet/account`: keep it, it holds y
 address; use the one that starts with `tT`. Paste it into the faucet, https://faucet.murimaru.xyz/: you get
 20 tMRMR1, once per day. After each new round, ask again: balances start from zero.
 
-With your node running:
+Address and balance:
 
 ```sh
-./murimaru account --data ~/murimaru/wallet      # address and balance
+./murimaru account --data ~/murimaru/wallet
 ```
+
+It uses your node if it is running on this machine; if not, it reaches TesutonettoWAN through the Murimaru
+network by itself (through a bootstrap gate, which sees your IP). Without `--data`, the account lives in
+`~/.murimaru`, so on a laptop `murimaru account` and `murimaru send tT… --amount "5 tMRMR1"` are enough.
 
 ## 4. Run a relay
 

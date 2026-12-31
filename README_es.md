@@ -197,8 +197,15 @@ hasta una revisión independiente de MatRiCT+. Detalles y límites conocidos: DE
 
 ### Llegar a la cadena por la red
 
-Por defecto `murimaru` habla con el nodo por `ws://`, sin cifrar: sirve en la misma computadora. Desde lejos,
-mejor por la red de Murimaru (DECISIONS B99):
+Sin `--node`, `murimaru` usa el nodo de esta computadora si hay uno y, si no, llega solo a TesutonettoWAN por
+la puerta de arranque de uno de sus relevos (DECISIONS B106). La cuenta vive en `~/.murimaru` salvo que
+`--data` diga otra cosa, así que desde cualquier computadora alcanza con:
+
+    murimaru account
+    murimaru send tT… --amount "5 tMRMR1"
+
+El relevo de la puerta ve tu IP. Para ocultarla, se va al sitio de un nodo por la red de Murimaru (DECISIONS
+B99):
 
     murimaru relay --gateway yes                         # un relevo abre la puerta de arranque e imprime su línea
     murimaru service --node-rpc yes                      # junto al nodo: publica el acceso como sitio .muri32

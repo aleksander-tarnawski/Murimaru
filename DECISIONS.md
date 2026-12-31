@@ -1,7 +1,7 @@
 # Decisions and findings
 
 A living record of why each design decision was made, and of what the code and the simulations showed.
-**Whitepaper 1.0** (`docs/murimaru-whitepaper-v1.0.md`) covers everything recorded up to B105; anything added
+**Whitepaper 1.0** (`docs/murimaru-whitepaper-v1.0.md`) covers everything recorded up to B105 (B106 onwards goes into the next version); anything added
 later goes into the next version of the whitepaper. Sections A and B keep the history: some older entries were
 replaced by newer ones, and they say so.
 
@@ -592,6 +592,27 @@ Spanish version: `DECISIONS_es.md`, with the same numbering (the code cites entr
    Whitepaper 1.0 (`docs/murimaru-whitepaper-v1.0.md`, in English) replaces v0.4 and v0.5 (which was not kept): it
    describes what the code does, with each number taken from `params.rs`, the runtime or this record, and states the
    known limits and what is missing.
+
+106. **`murimaru` with no setup** (asked). Checking a balance on TesutonettoWAN took an SSH tunnel and a fight with
+   the node's `Host` filter. Now:
+   - **Data folder `~/.murimaru` by default** (or `MURIMARU_DATA`; `--data` still wins).
+   - **Without `--node`**, the program uses the node on this machine if its port answers. If not, it reaches the
+     network it knows by name (`--network`, TesutonettoWAN by default while there is no main network) through
+     the **bootstrap gate** of one of its relays: only the first step of B99, X25519MLKEM768 links and a hybrid
+     handshake. The gate relay sees the IP and what is asked; for more privacy, the second step (the node's site)
+     is still there with `--node <address>.muri32`.
+   - **Where the gate's keys come from.** The one-hop circuit needs the relay's address and onion keys, which
+     rotate daily. The network's faucet serves them at `/relays.txt`, read from the chain, over Cloudflare's
+     HTTPS. That TLS is classical, but nothing in the list is trusted: the program only uses relays pinned in its
+     code by `relay_id` (`chain/client/src/networks.rs`), and the link proves which relay is at the other end
+     (B100). A forged list can make the connection fail, never send it elsewhere. B98 holds.
+   - **The gate and the node's site set the `Host`** of the first request to the node's own: a node that is not
+     in development mode refuses any other, and the client wrote that of its local port.
+   - **The faucet tops up accounts each round** (`--fund tT…=100 MRMR`), so the server's own gate relay can
+     register again when balances start from zero.
+   - **Amounts show the chain's coin name** (`tMRMR1` on TesutonettoWAN, from `tokenSymbol`), and `--amount`
+     accepts it.
+   - Only the client changed: the runtime and the genesis did not.
 
 ## C. Open decisions (whitepaper numbering)
 

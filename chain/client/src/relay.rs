@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use mr_chain::{Amount, Balance};
+use mr_chain::Balance;
 use mr_id::RelayIdentity;
 use mr_net::Multiaddr;
 use mr_node::cli::load_or_create_seed;
@@ -105,7 +105,7 @@ pub async fn run(chain: Arc<Chain>, dir: &Path, o: Options) -> Result<(), String
             let args =
                 vec![bytes(identity.ed25519()), bytes(identity.ml_dsa()), bytes(proof), Value::u128(o.bond)];
             chain.call(Call("Relays", "register", args)).await?;
-            println!("{}", t!("Registered with a bond of {}", "Registrado con una fianza de {}", Amount(o.bond)));
+            println!("{}", t!("Registered with a bond of {}", "Registrado con una fianza de {}", crate::money::Money(o.bond)));
         }
     }
 

@@ -48,13 +48,9 @@ pub fn bootstrap(path: &Path) -> Result<Vec<RelayEntry>, String> {
     Ok(relays)
 }
 
-/// Connects to the chain through the site `node`, starting from the relays in `boot`. `account_file` is
-/// the account, as in the other commands.
-pub async fn connect(dir: &Path, node: &str, boot: &Path, account_file: &Path, create: bool) -> Result<Arc<Chain>, String> {
-    let address: Address = node.parse().map_err(|_| t!("{node} is not a .muri32 address", "{node} no es una dirección .muri32"))?;
-    let relays = bootstrap(boot)?;
-
-    // 1) Through the gate of a bootstrap relay.
+/// Connects to the chain through the gate of one of `relays`, picked at random: only the first step. The
+/// gate relay sees the IP and what is asked; enough to read a balance or send a transaction.
+pub async fn connect_gate(relays: Vec<RelayEntry>, account_file: &Path, create: bool) -> Result<Arc<Chain>, String> {
     let gates = Directory::shared(DEFAULT_GENESIS);
     gates.write().expect("directory").replace(relays.clone());
     let net = NetClient::start(random_bytes::<32>(), gates).await.map_err(|e| e.to_string())?;
@@ -64,6 +60,16 @@ pub async fn connect(dir: &Path, node: &str, boot: &Path, account_file: &Path, c
         t!("{e}. Does the bootstrap relay have its gate open (murimaru relay --gateway yes)?", "{e}. ¿El relevo de arranque tiene la puerta abierta (murimaru relay --gateway yes)?")
     })?);
     eprintln!("{}", crate::lang::ts("Reached the chain through the gate of a bootstrap relay.", "Llegué a la cadena por la puerta de un relevo de arranque."));
+    Ok(gate)
+}
+
+/// Connects to the chain through the site `node`, starting from the relays in `boot`. `account_file` is
+/// the account, as in the other commands.
+pub async fn connect(dir: &Path, node: &str, boot: &Path, account_file: &Path, create: bool) -> Result<Arc<Chain>, String> {
+    let address: Address = node.parse().map_err(|_| t!("{node} is not a .muri32 address", "{node} no es una dirección .muri32"))?;
+
+    // 1) Through the gate of a bootstrap relay.
+    let gate = connect_gate(bootstrap(boot)?, account_file, create).await?;
 
     // The public data: relays and epoch seeds, just once.
     let directory = Directory::shared(gate.genesis());

@@ -185,7 +185,7 @@ impl PrivateWallet {
             t!(
                 "no pair of notes reaches {}: join them by paying yourself to an own invoice, or deposit more",
                 "ningún par de notas llega a {}: juntalas pagándote a una factura propia, o depositá más",
-                Amount(amount.into())
+                crate::money::Money(amount.into())
             )
         })?;
         Ok([self.coins[i].clone(), self.coins[j].clone()])

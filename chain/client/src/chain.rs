@@ -211,6 +211,12 @@ impl Chain {
         // The chain says which network it is (DECISIONS B102): only the main network uses T… addresses;
         // test and development networks use tT…. A chain without that record goes by its chain type.
         let kind = methods.system_chain_type().await.map_err(|e| fail(text(e)))?;
+        // The coin's name, for showing amounts ("tMRMR1" on TesutonettoWAN).
+        if let Ok(properties) = methods.system_properties().await {
+            if let Some(symbol) = properties.get("tokenSymbol").and_then(|v| v.as_str()) {
+                crate::money::set_ticker(symbol);
+            }
+        }
         let network = if kind == "Live" { Network::Main } else { Network::Test };
         let mut chain = Chain { api, rpc: methods, raw: rpc, signer, network, public_test: false, submit: Mutex::new(()) };
         if let Some(recorded) = chain.fetch_value::<Value>("Network", "Network").await.ok().flatten() {
@@ -495,7 +501,12 @@ impl Chain {
 
     /// Free balance of the account.
     pub async fn balance(&self) -> Result<Balance, String> {
-        let account: Option<Account> = self.fetch("System", "Account", bytes(self.account())).await?;
+        self.balance_of(self.account()).await
+    }
+
+    /// Free balance of any account.
+    pub async fn balance_of(&self, account: [u8; 32]) -> Result<Balance, String> {
+        let account: Option<Account> = self.fetch("System", "Account", bytes(account)).await?;
         Ok(account.map_or(0, |a| a.data.free))
     }
 

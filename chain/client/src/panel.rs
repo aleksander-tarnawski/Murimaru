@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mr_chain::params::CREDIT_BYTES;
-use mr_chain::Amount;
+
 use mr_node::to_hex;
 use tokio::net::{TcpListener, TcpStream};
 
@@ -177,7 +177,7 @@ async fn from_chain(lang: Lang, chain: &Chain) -> FromChain {
     let up = !block.starts_with(lang.of("no answer", "sin respuesta"));
     let nothing = || "—".to_string();
     let epoch = chain.epoch().await.map_or_else(|_| nothing(), |e| e.to_string());
-    let balance = chain.balance().await.map_or_else(|_| nothing(), |b| Amount(b).to_string());
+    let balance = chain.balance().await.map_or_else(|_| nothing(), |b| crate::money::Money(b).to_string());
     let channels = match chain.my_channels().await {
         Ok(mine) => format!(
             "{}, {}",

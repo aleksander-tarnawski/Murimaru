@@ -322,7 +322,7 @@ impl Host {
                     };
                     let back = self.from_node.0.clone();
                     let (to_node, reader) =
-                        crate::tunnel::pipe_to(tcp, move |b| drop(back.send((cid, b))), PIPE_CHUNK);
+                        crate::tunnel::pipe_to(tcp, rpc.clone(), move |b| drop(back.send((cid, b))), PIPE_CHUNK);
                     v.pipe = Some(Pipe { to_node, reader, out: VecDeque::new(), sent: 0, acked: 0 });
                 }
                 if let Some(p) = &v.pipe {

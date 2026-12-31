@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use mr_account::ml_dsa44::Key;
 use mr_cell::NodeId;
-use mr_chain::{credits, Amount, Balance};
+use mr_chain::{credits, Balance};
 use mr_himemaru::wallet::Target;
 use mr_node::cli::load_or_create_seed;
 use mr_node::{from_hex, to_hex, VoucherRequest};
@@ -411,7 +411,7 @@ impl Wallet {
             t!(
                 "could not pay from Himemaru: {e}. {} in private notes are needed (murimaru shield), or pay from the account with --pay-from terumaru",
                 "no se pudo pagar desde Himemaru: {e}. Hacen falta {} privados (murimaru shield), o pagá desde la cuenta con --pay-from terumaru",
-                Amount(amount.into())
+                crate::money::Money(amount.into())
             )
         };
         // The private wallet belongs to one program at a time.
@@ -426,7 +426,7 @@ impl Wallet {
         };
         let mut private = PrivateWallet::load(&chain, &self.dir)?;
         let which = if self.name.is_empty() { crate::lang::ts("the payment purse", "la bolsa de pagos") } else { crate::lang::ts("the access purse", "la bolsa de acceso") };
-        eprintln!("{}", t!("Funding {which} from Himemaru: {} (it may take a few seconds)...", "Cargando {which} desde Himemaru: {} (puede tardar unos segundos)...", Amount(amount.into())));
+        eprintln!("{}", t!("Funding {which} from Himemaru: {} (it may take a few seconds)...", "Cargando {which} desde Himemaru: {} (puede tardar unos segundos)...", crate::money::Money(amount.into())));
         let id = match existing {
             Some(id) => {
                 let refund_key = chain.refund_key(id).await?.ok_or(crate::lang::ts("the purse is no longer on the chain", "la bolsa ya no está en la cadena"))?;
@@ -580,7 +580,7 @@ async fn close_lists(chain: &Chain, purse: &mut PurseFile, with_account: bool, e
             purse.save()?;
             let back = price(b.credits.saturating_sub(ACTION_CREDITS));
             let label = if purse.name.is_empty() { crate::lang::ts("Purse", "Bolsa") } else { crate::lang::ts("Access purse", "Bolsa de acceso") };
-            println!("{}", t!("{label} {id} closed: {} went back to Himemaru (murimaru private)", "{label} {id} cerrada: {} volvieron a Himemaru (murimaru private)", Amount(back)));
+            println!("{}", t!("{label} {id} closed: {} went back to Himemaru (murimaru private)", "{label} {id} cerrada: {} volvieron a Himemaru (murimaru private)", crate::money::Money(back)));
         }
     }
     Ok(())

@@ -1,7 +1,7 @@
 # Registro de decisiones y hallazgos
 
 Archivo vivo, con el motivo de cada decisión de diseño y lo que mostraron el código y las simulaciones. El
-**whitepaper 1.0** (`docs/murimaru-whitepaper-v1.0.md`) recoge todo lo registrado hasta B105; lo que se
+**whitepaper 1.0** (`docs/murimaru-whitepaper-v1.0.md`) recoge todo lo registrado hasta B105 (lo de B106 en adelante va a la próxima versión); lo que se
 agregue después pasa al whitepaper en su próxima versión. Las secciones A y B conservan la historia: algunas
 entradas viejas quedaron reemplazadas por otras más nuevas, y lo dicen.
 
@@ -637,6 +637,28 @@ Versión en inglés: `DECISIONS.md`, con la misma numeración (el código cita l
    de existir. El whitepaper 1.0 (`docs/murimaru-whitepaper-v1.0.md`, en inglés) reemplaza a la v0.4 y a la
    v0.5, que no se conservó: describe lo que hace el código, con cada número tomado de `params.rs`, del
    runtime o de este registro, y deja a la vista los límites conocidos y lo que falta.
+
+106. **`murimaru` sin configuración** (pedido). Ver un saldo en TesutonettoWAN pedía un túnel SSH y pelear con el
+   filtro de `Host` del nodo. Ahora:
+   - **Carpeta de datos `~/.murimaru` por defecto** (o `MURIMARU_DATA`; `--data` sigue mandando).
+   - **Sin `--node`**, el programa usa el nodo de esta máquina si su puerto contesta. Si no, va a la red que
+     conoce por nombre (`--network`, TesutonettoWAN por defecto mientras no haya red principal) por la **puerta
+     de arranque** de uno de sus relevos: solo el primer paso de B99, enlaces X25519MLKEM768 y handshake híbrido.
+     El relevo de la puerta ve la IP y lo que se pide; para más privacidad sigue estando el segundo paso (el
+     sitio del nodo) con `--node <dirección>.muri32`.
+   - **De dónde salen las claves de la puerta.** El circuito de un salto necesita la dirección y las claves
+     cebolla del relevo, que rotan cada día. El grifo de la red las sirve en `/relays.txt`, leídas de la cadena,
+     por el HTTPS de Cloudflare. Ese TLS es clásico, pero de la lista no se confía en nada: el programa solo usa
+     relevos fijados en su código por `relay_id` (`chain/client/src/networks.rs`), y el enlace prueba qué relevo
+     está del otro lado (B100). Una lista falsa puede hacer fallar la conexión, nunca mandarla a otro lado. B98 se
+     cumple.
+   - **La puerta y el sitio del nodo ponen el `Host`** del primer pedido igual al del nodo: un nodo que no está en
+     modo desarrollo rechaza cualquier otro, y el cliente escribió el de su puerto local.
+   - **El grifo recarga cuentas en cada ronda** (`--fund tT…=100 MRMR`), para que el relevo de la puerta del
+     propio servidor pueda volver a registrarse cuando los saldos empiezan de cero.
+   - **Los montos muestran el nombre de la moneda de la cadena** (`tMRMR1` en TesutonettoWAN, de `tokenSymbol`), y
+     `--amount` lo acepta.
+   - Solo cambió el cliente: ni el runtime ni el génesis.
 
 ## C. Decisiones abiertas (numeración del whitepaper, sección 14)
 
