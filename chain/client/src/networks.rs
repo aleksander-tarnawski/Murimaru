@@ -30,7 +30,7 @@ pub const TESUTONETTO_WAN: Known = Known {
     name: "TesutonettoWAN",
     aliases: &["tesutonetto-wan", "wan", "test"],
     relays_url: "https://faucet.murimaru.xyz/relays.txt",
-    gates: &[],
+    gates: &["3bd9edfc7aec7f0536a7776edede498c464003d9506bd02d2a71482d2ed267ac"],
 };
 
 /// Every known network.
