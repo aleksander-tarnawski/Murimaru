@@ -1,0 +1,7 @@
+# /etc/conf.d/murimaru-faucet
+
+MURIMARU_DIR=/root/MurimaruNODE
+
+# Where the faucet listens. Behind Cloudflare (or another reverse proxy) keep --behind-proxy yes.
+FAUCET_LISTEN=0.0.0.0:8787
+FAUCET_EXTRA="--behind-proxy yes"

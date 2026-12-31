@@ -1,0 +1,27 @@
+#!/sbin/openrc-run
+# Murimaru test faucet as an OpenRC service. Settings in /etc/conf.d/murimaru-faucet.
+
+name="murimaru-faucet"
+description="Murimaru faucet (TesutonettoWAN)"
+
+: ${MURIMARU_DIR:=/root/MurimaruNODE}
+: ${FAUCET_LISTEN:=0.0.0.0:8787}
+: ${FAUCET_EXTRA:=--behind-proxy yes}
+: ${LOG_DIR:=/var/log/murimaru}
+
+command="${MURIMARU_DIR}/murimaru"
+command_args="faucet --data ${MURIMARU_DIR}/data/admin --listen ${FAUCET_LISTEN} --node ws://127.0.0.1:9944 ${FAUCET_EXTRA}"
+supervisor="supervise-daemon"
+# If the node is still starting, the faucet fails to connect and is started again.
+respawn_delay=15
+respawn_max=0
+output_log="${LOG_DIR}/faucet.log"
+error_log="${LOG_DIR}/faucet.log"
+
+depend() {
+	need net murimaru-node
+}
+
+start_pre() {
+	checkpath -d -m 0750 "${LOG_DIR}"
+}

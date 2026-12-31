@@ -1,0 +1,11 @@
+# /etc/conf.d/murimaru-relay
+
+MURIMARU_DIR=/root/MurimaruNODE
+
+# Public IP and port of the relay (open the port in the firewall).
+RELAY_ADDRESS=
+RELAY_PORT=9101
+
+# Extra options, for example "--blocks yes" (the node then needs --validator and --keystore-path), or
+# "--gateway yes" to open a bootstrap gate.
+RELAY_EXTRA=""

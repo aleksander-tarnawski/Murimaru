@@ -1,0 +1,33 @@
+#!/sbin/openrc-run
+# Murimaru relay as an OpenRC service. Settings in /etc/conf.d/murimaru-relay.
+
+name="murimaru-relay"
+description="Murimaru relay (TesutonettoWAN)"
+
+: ${MURIMARU_DIR:=/root/MurimaruNODE}
+: ${RELAY_PORT:=9101}
+: ${RELAY_ADDRESS:=}
+: ${RELAY_EXTRA:=}
+: ${LOG_DIR:=/var/log/murimaru}
+
+command="${MURIMARU_DIR}/murimaru"
+command_args="relay --data ${MURIMARU_DIR}/data/relay --node ws://127.0.0.1:9944 \
+	--listen /ip4/0.0.0.0/tcp/${RELAY_PORT} \
+	--advertise /ip4/${RELAY_ADDRESS}/tcp/${RELAY_PORT} ${RELAY_EXTRA}"
+supervisor="supervise-daemon"
+respawn_delay=30
+respawn_max=0
+output_log="${LOG_DIR}/relay.log"
+error_log="${LOG_DIR}/relay.log"
+
+depend() {
+	need net murimaru-node
+}
+
+start_pre() {
+	if [ -z "${RELAY_ADDRESS}" ]; then
+		eerror "Set RELAY_ADDRESS (the public IP) in /etc/conf.d/murimaru-relay"
+		return 1
+	fi
+	checkpath -d -m 0750 "${LOG_DIR}"
+}

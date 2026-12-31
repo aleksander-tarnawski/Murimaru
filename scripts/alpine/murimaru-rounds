@@ -1,0 +1,20 @@
+#!/bin/sh
+# Deletes the folders of finished TesutonettoWAN rounds and keeps only the newest.
+# Install as /etc/periodic/daily/murimaru-rounds (crond runs it every day).
+
+CHAINS="${MURIMARU_DIR:-/root/MurimaruNODE}/node/chains"
+latest=0
+for d in "$CHAINS"/tesutonetto_wan_r*; do
+	[ -d "$d" ] || continue
+	n=${d##*_r}
+	[ "$n" -gt "$latest" ] && latest=$n
+done
+[ "$latest" -gt 0 ] || exit 0
+for d in "$CHAINS"/tesutonetto_wan_r*; do
+	[ -d "$d" ] || continue
+	n=${d##*_r}
+	if [ "$n" -lt "$latest" ]; then
+		rm -rf "$d"
+		logger -t murimaru "deleted the finished round $n"
+	fi
+done

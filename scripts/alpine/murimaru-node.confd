@@ -1,0 +1,12 @@
+# /etc/conf.d/murimaru-node
+
+# Folder with murimaru-node, tesutonetto-wan.json and data/ (node-key, keys/).
+MURIMARU_DIR=/root/MurimaruNODE
+
+# Name shown to other nodes, and the p2p port (open it in the firewall).
+NODE_NAME=murimaru
+NODE_PORT=30333
+
+# Extra options. For the server that produces blocks:
+#   NODE_EXTRA="--validator --keystore-path /root/MurimaruNODE/data/keys"
+NODE_EXTRA=""

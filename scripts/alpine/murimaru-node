@@ -1,0 +1,33 @@
+#!/sbin/openrc-run
+# Murimaru node as an OpenRC service. Settings in /etc/conf.d/murimaru-node.
+
+name="murimaru-node"
+description="Murimaru node (TesutonettoWAN)"
+
+: ${MURIMARU_DIR:=/root/MurimaruNODE}
+: ${NODE_NAME:=murimaru}
+: ${NODE_PORT:=30333}
+: ${NODE_EXTRA:=}
+: ${LOG_DIR:=/var/log/murimaru}
+
+command="${MURIMARU_DIR}/murimaru-node"
+command_args="--chain tesutonetto-wan=${MURIMARU_DIR}/tesutonetto-wan.json \
+	--base-path ${MURIMARU_DIR}/node \
+	--node-key-file ${MURIMARU_DIR}/data/node-key \
+	--listen-addr /ip4/0.0.0.0/tcp/${NODE_PORT} \
+	--name ${NODE_NAME} --no-telemetry --disable-log-color ${NODE_EXTRA}"
+supervisor="supervise-daemon"
+respawn_delay=10
+respawn_max=0
+rc_ulimit="-n 10000"
+output_log="${LOG_DIR}/node.log"
+error_log="${LOG_DIR}/node.log"
+
+depend() {
+	need net
+	after firewall
+}
+
+start_pre() {
+	checkpath -d -m 0750 "${LOG_DIR}"
+}
