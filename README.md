@@ -69,6 +69,12 @@ You need Rust, `clang`, `protoc`, `patch` and the `wasm32v1-none` target.
 `chain/patches/litep2p-0.18.0.patch`. The repository carries only the patch (DECISIONS B101). Run it again if a
 patch changes.
 
+For the release binaries there is `scripts/compile.sh`: it builds in an Alpine container (only Docker or Podman
+needed) and leaves static binaries that run on any Linux in `release/`, with `SHA256SUMS`. By default it builds
+only `murimaru`; `scripts/compile.sh node` also builds the node, into `release/murimaru-node.new`, which is
+never published by itself: the node carries the runtime, and the runtime goes into the genesis. `--upload`
+uploads `murimaru` and `SHA256SUMS` to the GitHub Release.
+
 Other checks:
 
     (cd chain && cargo check --target wasm32v1-none --no-default-features)   # as the chain will use it

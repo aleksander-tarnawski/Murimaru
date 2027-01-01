@@ -69,6 +69,12 @@ Hacen falta Rust, `clang`, `protoc`, `patch` y el objetivo `wasm32v1-none`.
 `chain/patches/litep2p-0.18.0.patch`. El repositorio lleva solo el parche (DECISIONS B101). Hay que volver a
 correrlo si cambia un parche.
 
+Para los binarios de la versión publicada está `scripts/compile.sh`: compila en un contenedor Alpine (solo hace
+falta Docker o Podman) y deja en `release/` binarios estáticos que andan en cualquier Linux, con `SHA256SUMS`.
+Por defecto arma solo `murimaru`; `scripts/compile.sh node` arma también el nodo, en
+`release/murimaru-node.new`, que nunca se publica solo: el nodo lleva el runtime, y el runtime va en el génesis.
+`--upload` sube `murimaru` y `SHA256SUMS` al Release de GitHub.
+
 Otras comprobaciones:
 
     (cd chain && cargo check --target wasm32v1-none --no-default-features)   # como lo usará la cadena
