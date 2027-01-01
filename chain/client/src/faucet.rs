@@ -204,6 +204,8 @@ async fn top_up(chain: &Chain, o: &Options) {
 type OpenGates = Arc<Mutex<HashMap<mr_cell::NodeId, Instant>>>;
 /// How often the gates are tried.
 const PROBE_EVERY: Duration = Duration::from_secs(10 * 60);
+/// How soon to try again while no gate is open.
+const RETRY_EMPTY: Duration = Duration::from_secs(60);
 /// A gate not seen open for this long leaves the list.
 const GATE_FRESH: Duration = Duration::from_secs(35 * 60);
 /// Gates tried at once.
@@ -231,7 +233,9 @@ async fn probe_gates(chain: Arc<Chain>, open: OpenGates) {
             open.retain(|_, seen| seen.elapsed() < GATE_FRESH);
             println!("{}", t!("Faucet: {} of {} relays have their gate open.", "Grifo: {} de {} relevos tienen la puerta abierta.", open.len(), relays.len()));
         }
-        tokio::time::sleep(PROBE_EVERY).await;
+        // With no gate open yet (a relay restarting with the faucet, a new round), try again soon.
+        let wait = if open.lock().await.is_empty() { RETRY_EMPTY } else { PROBE_EVERY };
+        tokio::time::sleep(wait).await;
     }
 }
 
