@@ -168,6 +168,11 @@ identidad del bootnode no puede cambiar. El grifo escucha en local: conviene pub
 nginx, con HTTPS) y `--behind-proxy yes`. Las claves y la carpeta del admin quedan en el servidor, nunca en el
 repositorio.
 
+El explorador de bloques lee el mismo nodo y muestra bloques, cuentas, relevos y nombres, en inglés o en español
+(DECISIONS B107). Solo lee datos públicos, así que se puede publicar de la misma forma:
+
+    murimaru explorer --listen 127.0.0.1:8788 --lang es
+
 ### Cuentas
 
 Las cuentas firman con **Ed25519 y ML-DSA-44 a la vez** (`mr-account`), igual que los relevos: una computadora

@@ -5,6 +5,7 @@ mod lang;
 mod money;
 mod networks;
 mod access;
+mod explorer;
 mod faucet;
 mod account;
 mod audit;
@@ -91,6 +92,8 @@ Test networks:
       --behind-proxy yes                     take the IP from X-Forwarded-For (your own reverse proxy)
       --fund tT…=\"100 MRMR\",tT…              keep these accounts at least at that balance (each round)
                                              It also serves /relays.txt, the relays for --network
+  murimaru explorer                          Block explorer: blocks, accounts, relays and names
+      --listen 127.0.0.1:8788                where it listens (to publish it, behind a reverse proxy)
 
 To start a network, with an auditor account from the genesis (in development, //Alice):
   murimaru audit                           Measures the relays until there is a committee. Then they do
@@ -168,6 +171,8 @@ Redes de prueba:
       --behind-proxy yes                     toma la IP de X-Forwarded-For (tu propio proxy web)
       --fund tT…=\"100 MRMR\",tT…              mantiene esas cuentas con al menos ese saldo (cada ronda)
                                              También sirve /relays.txt, los relevos para --network
+  murimaru explorer                          Explorador de bloques: bloques, cuentas, relevos y nombres
+      --listen 127.0.0.1:8788                dónde escucha (para publicarlo, detrás de un proxy web)
 
 Para arrancar una red, con una cuenta auditora del génesis (en desarrollo, //Alice):
   murimaru audit                           Mide a los relevos hasta que haya comité. Después miden ellos
@@ -243,7 +248,7 @@ fn lock(dir: &Path, name: &str) -> Result<std::fs::File, String> {
 async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), String> {
     let known = [
         "account", "send", "relay", "service", "proxy", "visit", "name", "channels", "producers", "measures",
-        "audit", "private", "shield", "invoice", "pay", "unshield", "faucet", "address",
+        "audit", "private", "shield", "invoice", "pay", "unshield", "faucet", "address", "explorer",
     ];
     if !known.contains(&command) {
         return Err(t!("there is no command \"{command}\"; see murimaru help", "no existe la orden «{command}»; mirá murimaru help"));
@@ -253,7 +258,7 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     // Looking at the account or registering a name does not touch the channels.
     let _lock = match command {
-        "account" | "send" | "name" | "producers" | "measures" | "faucet" | "address" => None,
+        "account" | "send" | "name" | "producers" | "measures" | "faucet" | "address" | "explorer" => None,
         // Closing the purse returns a note to the private wallet.
         "channels" => Some(lock(&dir, "himemaru-in-use")?),
         // The private wallet has its own lock: it can be used while a relay uses the folder.
@@ -288,7 +293,7 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
     let need = |what: &str| subject.ok_or(t!("{what} is missing; see murimaru help", "falta {what}; mirá murimaru help"));
     // Long-running commands follow the rounds of a test network: when the node moves to a new round
     // (a new genesis), they start again on it (DECISIONS B102).
-    if matches!(command, "relay" | "service" | "proxy" | "faucet") {
+    if matches!(command, "relay" | "service" | "proxy" | "faucet" | "explorer") {
         follow_rounds(chain.clone());
     }
 
@@ -365,6 +370,20 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
             }
         }
         "producers" => producers(&chain).await,
+        "explorer" => {
+            let options = explorer::Options {
+                listen: args
+                    .get("listen")
+                    .unwrap_or("127.0.0.1:8788")
+                    .parse()
+                    .map_err(|_| lang::ts("--listen: an address like 127.0.0.1:8788", "--listen: una dirección como 127.0.0.1:8788"))?,
+                lang: match args.get("lang") {
+                    Some(l) => panel::Lang::parse(l).ok_or(lang::ts("--lang: en or es", "--lang: en o es"))?,
+                    None => panel::Lang::En,
+                },
+            };
+            explorer::run(chain, options).await
+        }
         "faucet" => {
             let amount = args.get("amount").unwrap_or("20 MRMR");
             let options = faucet::Options {

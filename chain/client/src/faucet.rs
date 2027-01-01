@@ -129,7 +129,7 @@ fn show(amount: Amount, ticker: &str) -> String {
     amount.to_string().replace("MRMR", ticker)
 }
 
-fn query_value<'a>(target: &'a str, name: &str) -> Option<String> {
+pub(crate) fn query_value<'a>(target: &'a str, name: &str) -> Option<String> {
     let query = target.split_once('?')?.1;
     query.split('&').find_map(|pair| {
         let (k, v) = pair.split_once('=')?;

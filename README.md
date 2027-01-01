@@ -169,6 +169,11 @@ bootnode's identity must not change. The faucet listens locally: publish it thro
 nginx, with HTTPS) and add `--behind-proxy yes`. The keys and the admin folder stay on the server, never in the
 repository.
 
+The block explorer reads the same node and shows blocks, accounts, relays and names, in English or Spanish
+(DECISIONS B107). It only reads public data, so it can be published the same way:
+
+    murimaru explorer --listen 127.0.0.1:8788
+
 ### Accounts
 
 Accounts sign with **Ed25519 and ML-DSA-44 together** (`mr-account`), like relays: a quantum computer is not

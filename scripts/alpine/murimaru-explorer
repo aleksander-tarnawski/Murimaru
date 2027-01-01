@@ -1,0 +1,28 @@
+#!/sbin/openrc-run
+# Murimaru block explorer as an OpenRC service. Settings in /etc/conf.d/murimaru-explorer.
+
+name="murimaru-explorer"
+description="Murimaru block explorer (TesutonettoWAN)"
+
+: ${MURIMARU_DIR:=/root/MurimaruNODE}
+: ${EXPLORER_LISTEN:=0.0.0.0:8788}
+: ${EXPLORER_EXTRA:=}
+: ${LOG_DIR:=/var/log/murimaru}
+
+command="${MURIMARU_DIR}/murimaru"
+command_args="explorer --data ${MURIMARU_DIR}/data/explorer --listen ${EXPLORER_LISTEN} --node ws://127.0.0.1:9944 ${EXPLORER_EXTRA}"
+supervisor="supervise-daemon"
+# If the node is still starting, the explorer fails to connect and is started again.
+respawn_delay=15
+respawn_max=0
+output_log="${LOG_DIR}/explorer.log"
+error_log="${LOG_DIR}/explorer.log"
+
+depend() {
+	need net murimaru-node
+}
+
+start_pre() {
+	checkpath -d -m 0750 "${LOG_DIR}"
+	checkpath -d -m 0700 "${MURIMARU_DIR}/data/explorer"
+}

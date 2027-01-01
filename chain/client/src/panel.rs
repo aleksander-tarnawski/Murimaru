@@ -51,7 +51,7 @@ impl Lang {
     }
 }
 
-const STYLE: &str = "\
+pub(crate) const STYLE: &str = "\
 :root{--bg:#0f1317;--fg:#e4e2dd;--dim:#7f8a96;--key:#79c0b4;--link:#8ea9cc;--no:#cf7b6d;--line:#222a31}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);

@@ -25,8 +25,8 @@ use tokio::sync::{watch, Mutex};
 use crate::account::Signer;
 
 type Config = crate::account::MurimaruConfig;
-type At = subxt::client::OnlineClientAtBlock<Config>;
-type Rpc = LegacyRpcMethods<subxt::config::RpcConfigFor<Config>>;
+pub(crate) type At = subxt::client::OnlineClientAtBlock<Config>;
+pub(crate) type Rpc = LegacyRpcMethods<subxt::config::RpcConfigFor<Config>>;
 
 /// How often to look at the chain again (one block).
 const POLL: Duration = Duration::from_secs(6);
@@ -273,6 +273,61 @@ impl Chain {
             }
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
+    }
+
+    /// State at the best block, for the explorer.
+
+    /// State at the block with this hash.
+    pub(crate) async fn at_hash(&self, hash: [u8; 32]) -> Result<At, String> {
+        self.api.at_block(subxt::utils::H256(hash)).await.map_err(text)
+    }
+
+    /// State at the block with this number, if the node has it.
+    pub(crate) async fn at_number(&self, number: u64) -> Result<Option<At>, String> {
+        let n = subxt::rpcs::methods::legacy::NumberOrHex::Number(number);
+        match self.rpc.chain_get_block_hash(Some(n.into())).await.map_err(text)? {
+            Some(hash) => Ok(Some(self.api.at_block(hash).await.map_err(text)?)),
+            None => Ok(None),
+        }
+    }
+
+    /// The node's RPC methods, for the explorer.
+    pub(crate) fn methods(&self) -> &Rpc {
+        &self.rpc
+    }
+
+    /// A storage value at the best block, decoded as `V`.
+    pub(crate) async fn read<V: DecodeAsType>(&self, pallet: &str, entry: &str, keys: Vec<Value>) -> Result<Option<V>, String> {
+        let at = self.best().await?;
+        let address = dynamic::storage::<Vec<Value>, V>(pallet, entry);
+        match at.storage().try_fetch(address, keys).await.map_err(text)? {
+            Some(v) => v.decode().map(Some).map_err(text),
+            None => Ok(None),
+        }
+    }
+
+    /// Every entry of a storage map with one key, at the best block, at most `limit`.
+    pub(crate) async fn read_map<K: DecodeAsType, V: DecodeAsType>(
+        &self,
+        pallet: &str,
+        entry: &str,
+        limit: usize,
+    ) -> Result<Vec<(K, V)>, String> {
+        let at = self.best().await?;
+        let address = dynamic::storage::<Vec<Value>, V>(pallet, entry);
+        let mut all = at.storage().iter(address, Vec::<Value>::new()).await.map_err(text)?;
+        let mut found = Vec::new();
+        while let Some(item) = all.next().await {
+            let item = item.map_err(text)?;
+            let key = item.key().map_err(text)?;
+            let part = key.part(0).ok_or("unexpected key")?;
+            let k = part.decode_as::<K>().map_err(text)?.ok_or("unexpected key")?;
+            found.push((k, item.value().decode().map_err(text)?));
+            if found.len() >= limit {
+                break;
+            }
+        }
+        Ok(found)
     }
 
     /// Number of the best block.

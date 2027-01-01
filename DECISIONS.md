@@ -614,6 +614,23 @@ Spanish version: `DECISIONS_es.md`, with the same numbering (the code cites entr
      accepts it.
    - Only the client changed: the runtime and the genesis did not.
 
+107. **Block explorer** (asked). `murimaru explorer` serves pages for anyone to read, in English or Spanish
+   (`?lang=es`), with the look of the panel:
+   - **Blocks**: the latest twenty, then each block with its time, whether it is final, its transactions (who
+     signed each one as a `tT…` address, whether it went through, its fields) and its events. Accounts, amounts
+     with the chain's coin name and block hashes are shown as such and link where they belong.
+   - **Accounts**: balance, held funds, transactions sent, relays and names held. Payments made from Himemaru do
+     not appear: they say neither who pays nor how much, and the page says so.
+   - **Relays**: bond, holder, what the committee measured in the latest epoch, and whether each one is in the
+     committee, active, without a published contact or suspended. **Names**: what each one points to, holder and
+     expiry. A search box takes a block number or hash, an address or a name.
+   - **It only reads**: GET and HEAD, no forms that change anything, nothing signed. Everything on it is already
+     public on the chain, so it can be published behind an ordinary HTTPS proxy (on TesutonettoWAN,
+     `explorer.murimaru.xyz` through Cloudflare, like the faucet). The node's RPC stays closed: the explorer
+     reads it from the same machine.
+   - It follows the rounds of the test network like the faucet (B102), and keeps block summaries in memory (at
+     most 2,000). Only the client changed.
+
 ## C. Open decisions (whitepaper numbering)
 
 - 11. Store parameters: replicas, epoch length, maximum validity, **publication cost**.
@@ -653,5 +670,5 @@ Spanish version: `DECISIONS_es.md`, with the same numbering (the code cites entr
       `murimaru`), with proxy and panel for the browser (B76, B77).
    6. ~~Himemaru reserve~~ **done** (B84). ~~Anonymous credits from Himemaru~~ **done** (purses, B91). False-receipt
       proofs. ~~Probes~~ **done** (B68).
-8. ~~Command-line client~~ **done** (`murimaru`). Packaging is missing.
+8. ~~Command-line client~~ **done** (`murimaru`), with a block explorer (B107). Packaging is missing.
 9. External audit and review of `ml-kem` / `ml-dsa`.

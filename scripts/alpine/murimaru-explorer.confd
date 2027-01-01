@@ -1,0 +1,8 @@
+# /etc/conf.d/murimaru-explorer
+
+MURIMARU_DIR=/root/MurimaruNODE
+
+# Where the explorer listens. It only reads public chain data: it can go behind Cloudflare like the faucet.
+EXPLORER_LISTEN=0.0.0.0:8788
+# Language of the pages when the address does not ask for one: --lang es
+EXPLORER_EXTRA=""

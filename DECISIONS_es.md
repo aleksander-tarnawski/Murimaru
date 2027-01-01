@@ -660,6 +660,23 @@ Versión en inglés: `DECISIONS.md`, con la misma numeración (el código cita l
      `--amount` lo acepta.
    - Solo cambió el cliente: ni el runtime ni el génesis.
 
+107. **Explorador de bloques** (pedido). `murimaru explorer` sirve páginas que cualquiera puede leer, en inglés o
+   en español (`?lang=es`), con el aspecto del panel:
+   - **Bloques**: los últimos veinte y, de cada bloque, su hora, si ya es firme, sus transacciones (quién firmó
+     cada una como dirección `tT…`, si pasó, sus campos) y sus eventos. Las cuentas, los montos con el nombre de
+     la moneda de la cadena y los hashes de bloque se muestran como tales y enlazan adonde corresponde.
+   - **Cuentas**: saldo, lo retenido, transacciones enviadas, relevos y nombres que tiene. Los pagos hechos desde
+     Himemaru no aparecen: no dicen quién paga ni cuánto, y la página lo avisa.
+   - **Relevos**: fianza, titular, lo que midió el comité en la última época y si cada uno está en el comité,
+     activo, sin contacto publicado o suspendido. **Nombres**: a qué apunta cada uno, titular y vencimiento. Una
+     caja de búsqueda acepta número o hash de bloque, dirección o nombre.
+   - **Solo lee**: GET y HEAD, ningún formulario que cambie algo, nada firmado. Todo lo que muestra ya es público
+     en la cadena, así que se puede publicar detrás de un proxy HTTPS común (en TesutonettoWAN,
+     `explorer.murimaru.xyz` por Cloudflare, igual que el grifo). El RPC del nodo sigue cerrado: el explorador lo
+     lee desde la misma máquina.
+   - Sigue las rondas de la red de prueba como el grifo (B102) y guarda en memoria los resúmenes de bloque (2.000
+     como mucho). Solo cambió el cliente.
+
 ## C. Decisiones abiertas (numeración del whitepaper, sección 14)
 
 - 11. Parámetros del almacén: réplicas, duración de época, validez máxima, **coste de publicación**.
@@ -700,5 +717,5 @@ Versión en inglés: `DECISIONS.md`, con la misma numeración (el código cita l
       orden `murimaru`), con proxy y panel para el navegador (B76, B77).
    6. ~~Reserva de Himemaru~~ **hecha** (B84). ~~Créditos anónimos desde Himemaru~~ **hecho** (bolsas, B91).
       Pruebas de recibos falsos. ~~Sondas~~ **hecho** (B68).
-8. ~~Cliente de línea de comandos~~ **hecho** (`murimaru`). Falta el empaquetado.
+8. ~~Cliente de línea de comandos~~ **hecho** (`murimaru`), con explorador de bloques (B107). Falta el empaquetado.
 9. Auditoría y revisión externa de `ml-kem` / `ml-dsa`.
