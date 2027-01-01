@@ -206,7 +206,12 @@ pub fn read_invoice(text: &str, chain: &Chain) -> Result<Invoice, String> {
     } else {
         text
     };
-    let invoice: Invoice = text.parse().map_err(|e: mr_himemaru::InvoiceError| e.to_string())?;
+    // The file may hold more than the invoice (the note that `murimaru invoice` prints after it): the invoice
+    // is the word that reads as one.
+    let invoice: Invoice = match text.split_whitespace().find_map(|word| word.parse::<Invoice>().ok()) {
+        Some(invoice) => invoice,
+        None => text.trim().parse().map_err(|e: mr_himemaru::InvoiceError| e.to_string())?,
+    };
     if invoice.network != chain.network() {
         return Err(crate::lang::ts("the invoice is for another network", "la factura es de otra red").into());
     }

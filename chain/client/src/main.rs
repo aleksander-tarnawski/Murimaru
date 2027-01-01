@@ -438,11 +438,13 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
             let (slot, invoice) = purse.invoice(&chain)?;
             let file = dir.join(format!("invoice-{slot}.txt"));
             store::write_private(&file, &format!("{invoice}\n"))?;
-            println!(
+            // Only the invoice on standard output, so `murimaru invoice > file.txt` holds just that.
+            println!("{invoice}");
+            eprintln!(
                 "{}",
                 t!(
-                    "{invoice}\n\nInvoice {slot} saved in {}. It is good for one payment only.",
-                    "{invoice}\n\nFactura {slot} guardada en {}. Sirve para un solo pago.",
+                    "\nInvoice {slot} saved in {}. It is good for one payment only.",
+                    "\nFactura {slot} guardada en {}. Sirve para un solo pago.",
                     file.display()
                 )
             );
