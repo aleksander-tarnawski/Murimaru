@@ -53,9 +53,24 @@ impl Signer {
         self.0.account_id()
     }
 
+    /// An account made up on the spot and never saved: for reading the chain without signing anything.
+    pub fn throwaway() -> Signer {
+        Signer(Keypair::from_seed(&mr_crypto::random_bytes::<32>()))
+    }
+
     /// Himemaru wallet of the account: its keys come from the same seed.
     pub fn himemaru(&self) -> mr_himemaru::wallet::Wallet {
         mr_himemaru::wallet::Wallet::from_account_seed(self.0.seed())
+    }
+}
+
+impl crate::gates::Signs for Signer {
+    fn keys(&self) -> (&[u8; mr_account::ED25519_LEN], &[u8; mr_account::ML_DSA_LEN]) {
+        (self.0.ed25519(), self.0.ml_dsa())
+    }
+
+    fn sign(&self, msg: &[u8]) -> [u8; mr_account::SIG_LEN] {
+        self.0.sign(msg)
     }
 }
 

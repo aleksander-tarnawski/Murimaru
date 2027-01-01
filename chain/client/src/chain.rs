@@ -278,6 +278,11 @@ impl Chain {
     /// State at the best block, for the explorer.
 
     /// State at the block with this hash.
+    /// The account this connection signs with.
+    pub(crate) fn signer(&self) -> &Signer {
+        &self.signer
+    }
+
     pub(crate) async fn at_hash(&self, hash: [u8; 32]) -> Result<At, String> {
         self.api.at_block(subxt::utils::H256(hash)).await.map_err(text)
     }

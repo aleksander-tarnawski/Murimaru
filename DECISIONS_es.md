@@ -677,6 +677,27 @@ Versión en inglés: `DECISIONS.md`, con la misma numeración (el código cita l
    - Sigue las rondas de la red de prueba como el grifo (B102) y guarda en memoria los resúmenes de bloque (2.000
      como mucho). Solo cambió el cliente.
 
+108. **Cualquier puerta abierta, de una lista firmada, contrastada con las demás** (pedido: crecer como Tor). B106
+   fijaba las puertas por `relay_id`, así que cada puerta nueva pedía otra compilación. Tomar todos los relevos de
+   `relays.txt` no alcanzaba: una puerta es también el nodo que contesta, así que una deshonesta podría mostrar
+   saldos falsos o tirar transacciones, y registrar un relevo en la red de prueba no cuesta nada. Ahora:
+   - **El grifo prueba** cada relevo registrado cada 10 minutos, como lo haría un cliente: circuito de un salto,
+     el nodo detrás, el mismo génesis. Sirve los que abrieron en los últimos 35 minutos en **`/gates.txt`**, con
+     la cadena, la fecha y las líneas de directorio, **firmado con su cuenta** (Ed25519 y ML-DSA-44, con etiqueta
+     de dominio). `murimaru` fija solo esa cuenta (`gates_signer` en `networks.rs`, la auditora del génesis) y
+     rechaza una lista firmada por otro, alterada, de más de 36 horas o de otra cadena. Es la autoridad de
+     directorio de Tor, con una sola autoridad: quien controla el servidor del grifo ya controlaba la única
+     puerta.
+   - **El cliente pregunta a varias puertas a la vez** (prueba hasta 6, compara 3) y comprueba que coinciden en
+     el génesis y en el bloque de la altura que todas consideran firme. Si no, se detiene y lo dice. Para
+     engañar, todas las puertas consultadas tendrían que mentir igual.
+   - Si no se consigue la lista firmada, siguen valiendo las puertas fijadas de B106: los clientes viejos y un
+     grifo caído no dejan a nadie afuera. `MURIMARU_GATES` sigue forzando puertas dadas; `MURIMARU_GATES_URL` y
+     `MURIMARU_GATES_SIGNER` sirven para probar una red propia.
+   - Pendiente: un cliente ligero que verifique él mismo las firmas ML-DSA de finalidad del comité (B99), para
+     que alcance una sola puerta y ninguna pueda mentir sobre la cadena.
+   - Solo cambiaron el cliente y el grifo.
+
 ## C. Decisiones abiertas (numeración del whitepaper, sección 14)
 
 - 11. Parámetros del almacén: réplicas, duración de época, validez máxima, **coste de publicación**.

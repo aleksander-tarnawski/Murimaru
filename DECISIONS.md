@@ -631,6 +631,27 @@ Spanish version: `DECISIONS_es.md`, with the same numbering (the code cites entr
    - It follows the rounds of the test network like the faucet (B102), and keeps block summaries in memory (at
      most 2,000). Only the client changed.
 
+108. **Any open gate, from a signed list, checked against the others** (asked: grow like Tor). B106 pinned the
+   gates by `relay_id`, so every new gate meant a new build. Taking every relay from `relays.txt` was not
+   enough: a gate is also the node that answers, so a dishonest one could show false balances or drop
+   transactions, and a testnet relay costs nothing to register. Now:
+   - **The faucet probes** every registered relay every 10 minutes, as a client would: one-hop circuit, the node
+     behind it, the same genesis. It serves those that opened in the last 35 minutes as **`/gates.txt`**, with
+     the chain, the date and the directory lines, **signed by its account** (Ed25519 and ML-DSA-44, a domain
+     tag). `murimaru` pins only that account (`gates_signer` in `networks.rs`, the auditor of the genesis) and
+     refuses a list signed by anyone else, altered, older than 36 hours or from another chain. This is Tor's
+     directory authority, with one authority: whoever controls the faucet's server already controlled the only
+     gate.
+   - **The client asks several gates at once** (up to 6 tried, 3 compared) and checks they agree on the genesis
+     and on the block at the height all of them consider final. If they do not, it stops and says so. To
+     deceive, every gate asked would have to lie the same way.
+   - If the signed list cannot be had, the pinned gates of B106 still work, so older clients and a faucet that
+     is down do not leave anyone out. `MURIMARU_GATES` still forces given gates; `MURIMARU_GATES_URL` and
+     `MURIMARU_GATES_SIGNER` serve to try a network of one's own.
+   - Still to do: a light client that checks the committee's ML-DSA finality signatures itself (B99), so that a
+     single gate is enough and none can lie about the chain.
+   - Only the client and the faucet changed.
+
 ## C. Open decisions (whitepaper numbering)
 
 - 11. Store parameters: replicas, epoch length, maximum validity, **publication cost**.

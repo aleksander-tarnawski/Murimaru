@@ -7,6 +7,7 @@ mod networks;
 mod access;
 mod explorer;
 mod faucet;
+mod gates;
 mod account;
 mod audit;
 mod chain;
@@ -287,7 +288,10 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
         None => {
             let known = networks::chosen(args.get("network"))?;
             eprintln!("{}", t!("No node on this machine: going to {} through the Murimaru network.", "No hay un nodo en esta máquina: voy a {} por la red de Murimaru.", known.name));
-            access::connect_gate(networks::gates(known).await?, &account_file, given.is_none()).await?
+            {
+                let found = networks::gates(known).await?;
+                access::connect_gate(found.relays, found.genesis, &account_file, given.is_none()).await?
+            }
         }
     };
     let need = |what: &str| subject.ok_or(t!("{what} is missing; see murimaru help", "falta {what}; mirá murimaru help"));

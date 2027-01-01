@@ -14,7 +14,7 @@ X25519MLKEM768 plus an ML-DSA-44 signature.
   committee does.
 - Nothing here has been audited yet. Do not reuse keys or passwords from anywhere else.
 
-Website: https://www.murimaru.xyz/ · Faucet: https://faucet.murimaru.xyz/ ·
+Website: https://www.murimaru.xyz/ · Faucet: https://faucet.murimaru.xyz/ · Explorer: https://explorer.murimaru.xyz/ ·
 Code: https://github.com/aleksander-tarnawski/Murimaru
 
 ## What you need
@@ -92,6 +92,12 @@ starts again by itself; if your balance in the new round is still zero, ask the 
 `--validator --keystore-path ~/murimaru/keys` as well, and the relay with `--blocks yes`. If the committee picks
 your relay, its node produces and votes. Never run two nodes with the same keys: that is double signing, and it
 costs 20 % of the bond.
+
+**Open a gate too** (this is how people without a node reach the chain): add `--gateway yes` to the relay. It
+lets clients through a one-hop circuit to your node's RPC, without charging. The faucet checks every few
+minutes which gates open and lists them, signed, in `gates.txt`; `murimaru` then uses yours with no new build
+(DECISIONS B108). The gate sees the IP of whoever comes in through it, like a Tor guard. Clients compare what
+several gates say about the chain, so a gate that lies is caught.
 
 ## 5. Keep them running
 

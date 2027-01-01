@@ -215,7 +215,7 @@ la puerta de arranque de uno de sus relevos (DECISIONS B106). La cuenta vive en 
     murimaru account
     murimaru send tT… --amount "5 tMRMR1"
 
-El relevo de la puerta ve tu IP. Para ocultarla, se va al sitio de un nodo por la red de Murimaru (DECISIONS
+Las puertas salen de una lista que firma el grifo (`gates.txt`); pregunta a varias a la vez y comprueba que coinciden sobre la cadena (DECISIONS B108). El relevo de la puerta ve tu IP. Para ocultarla, se va al sitio de un nodo por la red de Murimaru (DECISIONS
 B99):
 
     murimaru relay --gateway yes                         # un relevo abre la puerta de arranque e imprime su línea

@@ -216,7 +216,7 @@ in `~/.murimaru` unless `--data` says otherwise, so from any computer this is en
     murimaru account
     murimaru send tT… --amount "5 tMRMR1"
 
-The gate relay sees your IP. To hide it, go to a node's site over the Murimaru network (DECISIONS B99):
+It takes the gates from a list the faucet signs (`gates.txt`), asks several at once and checks that they agree on the chain (DECISIONS B108). A gate relay sees your IP. To hide it, go to a node's site over the Murimaru network (DECISIONS B99):
 
     murimaru relay --gateway yes                         # a relay opens the bootstrap gate and prints its line
     murimaru service --node-rpc yes                      # next to the node: publishes access as a .muri32 site

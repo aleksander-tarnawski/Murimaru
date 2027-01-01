@@ -10,6 +10,10 @@
 //! `--fund`, it tops up a few accounts at the start of each round (the server's own relay, whose bond would
 //! otherwise run out when balances start from zero).
 //!
+//! And `/gates.txt` (B108): every few minutes it tries the gate of each registered relay, as a client would,
+//! and lists those that open onto a node of this chain, signed with its account. `murimaru` pins that account
+//! and uses any gate on the list.
+//!
 //! It refuses to run on the main network.
 
 use crate::chain::{bytes, Call, Chain};
@@ -144,11 +148,13 @@ pub async fn run(chain: Arc<Chain>, o: Options) -> Result<(), String> {
     let listener = TcpListener::bind(o.listen).await.map_err(|e| format!("cannot listen on {}: {e}", o.listen))?;
     println!("{}", t!("Faucet at http://{} ({} per request).", "Grifo en http://{} ({} por pedido).", o.listen, show(o.amount, &o.ticker)));
     top_up(&chain, &o).await;
+    let open_gates: OpenGates = Arc::new(Mutex::new(HashMap::new()));
+    tokio::spawn(probe_gates(chain.clone(), open_gates.clone()));
     let o = Arc::new(o);
     let limits = Arc::new(Mutex::new(Limits::default()));
     loop {
         let (mut stream, peer) = http::accept(&listener).await;
-        let (chain, o, limits) = (chain.clone(), o.clone(), limits.clone());
+        let (chain, o, limits, open_gates) = (chain.clone(), o.clone(), limits.clone(), open_gates.clone());
         tokio::spawn(async move {
             let Some(head) = http::read_head(&mut stream).await else { return };
             // Behind a reverse proxy, the last address is the one the proxy added; the ones before it come
@@ -163,6 +169,7 @@ pub async fn run(chain: Arc<Chain>, o: Options) -> Result<(), String> {
                 ("GET" | "HEAD", "/") => Answer::page(200, page(&o, None)),
                 ("GET", "/claim") => claim(&chain, &o, &limits, &head.target, ip).await,
                 ("GET" | "HEAD", "/relays.txt") => relays(&chain).await,
+                ("GET" | "HEAD", "/gates.txt") => gates(&chain, &open_gates).await,
                 _ => Answer::page(404, page(&o, Some(("There is nothing here.", false)))),
             };
             let answer = Answer { policy: Policy::Form, ..answer };
@@ -191,6 +198,57 @@ async fn top_up(chain: &Chain, o: &Options) {
             Err(e) => eprintln!("{}", t!("Faucet: could not top up {shown}: {e}", "Grifo: no se pudo recargar {shown}: {e}")),
         }
     }
+}
+
+/// When each relay's gate was last seen open.
+type OpenGates = Arc<Mutex<HashMap<mr_cell::NodeId, Instant>>>;
+/// How often the gates are tried.
+const PROBE_EVERY: Duration = Duration::from_secs(10 * 60);
+/// A gate not seen open for this long leaves the list.
+const GATE_FRESH: Duration = Duration::from_secs(35 * 60);
+/// Gates tried at once.
+const PROBES_AT_ONCE: usize = 4;
+
+/// Tries the gate of every registered relay, over and over.
+async fn probe_gates(chain: Arc<Chain>, open: OpenGates) {
+    loop {
+        if let Ok(relays) = chain.relays().await {
+            let genesis = chain.genesis();
+            let mut tries = tokio::task::JoinSet::new();
+            let mut pending = relays.iter().map(|r| r.relay_id).collect::<Vec<_>>().into_iter();
+            loop {
+                while tries.len() < PROBES_AT_ONCE {
+                    let Some(id) = pending.next() else { break };
+                    let relays = relays.clone();
+                    tries.spawn(async move { (id, crate::access::gate_opens(relays, id, genesis).await) });
+                }
+                let Some(done) = tries.join_next().await else { break };
+                if let Ok((id, true)) = done {
+                    open.lock().await.insert(id, Instant::now());
+                }
+            }
+            let mut open = open.lock().await;
+            open.retain(|_, seen| seen.elapsed() < GATE_FRESH);
+            println!("{}", t!("Faucet: {} of {} relays have their gate open.", "Grifo: {} de {} relevos tienen la puerta abierta.", open.len(), relays.len()));
+        }
+        tokio::time::sleep(PROBE_EVERY).await;
+    }
+}
+
+/// The signed list of open gates (B108).
+async fn gates(chain: &Chain, open: &OpenGates) -> Answer {
+    let text = |status, body: String| Answer { status, mime: "text/plain; charset=utf-8".into(), body: body.into_bytes(), policy: Policy::Own };
+    let relays = match chain.relays().await {
+        Ok(list) => list,
+        Err(e) => return text(503, e),
+    };
+    let open = open.lock().await;
+    let list: Vec<_> = relays.into_iter().filter(|r| open.get(&r.relay_id).is_some_and(|seen| seen.elapsed() < GATE_FRESH)).collect();
+    drop(open);
+    if list.is_empty() {
+        return text(503, "no gate has been seen open yet; try again in a few minutes\n".into());
+    }
+    text(200, crate::gates::write(chain.genesis(), crate::gates::now(), &list, chain.signer()))
 }
 
 /// The directory lines of the registered relays, as `murimaru` reads them (`relay ...`, one per line).
