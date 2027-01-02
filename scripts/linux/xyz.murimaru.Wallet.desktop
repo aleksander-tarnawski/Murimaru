@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Murimaru Wallet
+Name[es]=Billetera de Murimaru
+Comment=Balance, payments, Himemaru and names on the Murimaru network
+Comment[es]=Saldo, pagos, Himemaru y nombres en la red de Murimaru
+Exec=murimaru-wallet
+Icon=wallet
+Terminal=false
+Categories=Finance;Network;
+StartupNotify=true

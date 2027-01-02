@@ -8,7 +8,13 @@ description = "The Murimaru private network joined to its chain: relays, service
 name = "murimaru"
 path = "src/main.rs"
 
+[features]
+# The wallet window (murimaru wallet, murimaru-wallet). Needs GTK 4 on the build machine; the release
+# binary for servers is built without it.
+gtk = ["dep:gtk4"]
+
 [dependencies]
+gtk4 = { version = "0.9", optional = true, features = ["v4_10"] }
 # Only to read the list of relays of a known network (src/networks.rs).
 ureq = { version = "2", default-features = false, features = ["tls"] }
 mr-account = { path = "../../mr-account" }

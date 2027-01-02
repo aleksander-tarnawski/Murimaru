@@ -175,6 +175,14 @@ bootnode's identity must not change. The faucet listens locally: publish it thro
 nginx, with HTTPS) and add `--behind-proxy yes`. The keys and the admin folder stay on the server, never in the
 repository.
 
+There is also a wallet in a window (GTK 4, Linux): balance and sending, Himemaru and names, with the same
+account and folder as the commands (DECISIONS B109). Build it on your own computer with
+`scripts/compile.sh wallet` (on Arch: `sudo pacman -S gtk4 base-devel`) and start it with `murimaru-wallet`, or
+take it from the release. `scripts/linux/xyz.murimaru.Wallet.desktop` puts it in the desktop's menu:
+
+    install -Dm755 release/murimaru-wallet ~/.local/bin/murimaru-wallet
+    install -Dm644 scripts/linux/xyz.murimaru.Wallet.desktop ~/.local/share/applications/xyz.murimaru.Wallet.desktop
+
 The block explorer reads the same node and shows blocks, accounts, relays and names, in English or Spanish
 (DECISIONS B107). It only reads public data, so it can be published the same way:
 

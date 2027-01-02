@@ -1,5 +1,6 @@
 target/
 chain/target-alpine/
+chain/target-wallet/
 node_modules/
 __pycache__/
 

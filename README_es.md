@@ -174,6 +174,14 @@ identidad del bootnode no puede cambiar. El grifo escucha en local: conviene pub
 nginx, con HTTPS) y `--behind-proxy yes`. Las claves y la carpeta del admin quedan en el servidor, nunca en el
 repositorio.
 
+También hay una billetera en una ventana (GTK 4, Linux): saldo y envíos, Himemaru y nombres, con la misma
+cuenta y carpeta que las órdenes (DECISIONS B109). Se compila en tu computadora con `scripts/compile.sh wallet`
+(en Arch: `sudo pacman -S gtk4 base-devel`) y se abre con `murimaru-wallet`, o se baja del Release.
+`scripts/linux/xyz.murimaru.Wallet.desktop` la pone en el menú del escritorio:
+
+    install -Dm755 release/murimaru-wallet ~/.local/bin/murimaru-wallet
+    install -Dm644 scripts/linux/xyz.murimaru.Wallet.desktop ~/.local/share/applications/xyz.murimaru.Wallet.desktop
+
 El explorador de bloques lee el mismo nodo y muestra bloques, cuentas, relevos y nombres, en inglés o en español
 (DECISIONS B107). Solo lee datos públicos, así que se puede publicar de la misma forma:
 

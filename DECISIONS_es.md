@@ -698,6 +698,26 @@ Versión en inglés: `DECISIONS.md`, con la misma numeración (el código cita l
      que alcance una sola puerta y ninguna pueda mentir sobre la cadena.
    - Solo cambiaron el cliente y el grifo.
 
+109. **Una billetera en una ventana** (pedido: billetera gráfica; GTK, no Qt; primero Linux). `murimaru wallet`,
+   o el mismo programa arrancado como `murimaru-wallet`, abre una ventana GTK 4 con tres pestañas:
+   - **Cuenta**: saldo, lo retenido, la dirección con botón para copiarla y envíos, con confirmación y el aviso
+     de que los pagos desde la cuenta son públicos.
+   - **Himemaru**: saldo privado y notas, el tamaño de la reserva (en rojo, con lo que significa, mientras tenga
+     menos de las 100 notas entre las que se esconde un pago), depósitos partidos en notas, facturas nuevas
+     (copiar o guardar como archivo), pagos privados (pegar la factura o abrir su archivo) y retiros a cualquier
+     cuenta.
+   - **Nombres**: los nombres de la cuenta, adónde apuntan y hasta cuándo; registrar con el precio a la vista
+     antes de confirmar, y el avance del compromiso y el registro mientras pasa.
+   - Es el mismo código que las órdenes, dentro del mismo programa, no otro programa que lee su salida: llega a
+     la cadena igual (nodo local o las puertas firmadas, B106 y B108) y usa la misma carpeta de datos, cuenta y
+     billetera privada. Mientras está abierta, tiene el candado de la billetera privada. En inglés o en
+     español, según `--lang`, `MURIMARU_LANG` o el idioma del escritorio. Oscura, sin logos.
+   - **Por qué GTK y una característica de compilación**: los binarios de servidor siguen estáticos y sin
+     bibliotecas gráficas. La ventana se compila con `--features gtk` en el propio Linux (`scripts/compile.sh
+     wallet`), así que usa el GTK de ese sistema; el Release lleva una para distribuciones con glibc reciente.
+     Windows y macOS, más adelante.
+   - Solo cambió el cliente.
+
 ## C. Decisiones abiertas (numeración del whitepaper, sección 14)
 
 - 11. Parámetros del almacén: réplicas, duración de época, validez máxima, **coste de publicación**.

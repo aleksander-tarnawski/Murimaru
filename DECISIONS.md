@@ -652,6 +652,24 @@ Spanish version: `DECISIONS_es.md`, with the same numbering (the code cites entr
      single gate is enough and none can lie about the chain.
    - Only the client and the faucet changed.
 
+109. **A wallet in a window** (asked: a graphical wallet; GTK, not Qt; Linux first). `murimaru wallet`, or the
+   same program started as `murimaru-wallet`, opens a GTK 4 window with three tabs:
+   - **Account**: balance, held funds, the address with a copy button, and sending, with a confirmation and a
+     reminder that payments from the account are public.
+   - **Himemaru**: private balance and notes, the size of the reserve (in red, with what it means, while it has
+     fewer than the 100 notes a payment hides among), deposits split into notes, new invoices (copy or save as a
+     file), private payments (paste the invoice or open its file) and withdrawals to any account.
+   - **Names**: the names the account holds, where they point and until when; registering with the price shown
+     before confirming, and the commit-reveal progress as it happens.
+   - It is the same code as the commands, inside the same program, not a second program that reads their
+     output: it reaches the chain the same way (local node, or the signed gates, B106 and B108) and uses the
+     same data folder, account and private wallet. While it is open it keeps the private wallet's lock.
+     English or Spanish, following `--lang`, `MURIMARU_LANG` or the desktop's language. Dark, no logos.
+   - **Why GTK and a feature**: the server binaries stay static and without graphics libraries. The window is
+     built with `--features gtk` on the user's own Linux (`scripts/compile.sh wallet`), so it links that
+     system's GTK; the release carries one for recent glibc distributions. Windows and macOS later.
+   - Only the client changed.
+
 ## C. Open decisions (whitepaper numbering)
 
 - 11. Store parameters: replicas, epoch length, maximum validity, **publication cost**.

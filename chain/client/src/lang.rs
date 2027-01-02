@@ -13,6 +13,12 @@ pub fn choose(args: &[String]) {
     SPANISH.store(spanish, Ordering::Relaxed);
 }
 
+/// Sets the language directly (the window follows the desktop's language when none was chosen).
+#[cfg(feature = "gtk")]
+pub fn set_spanish(spanish: bool) {
+    SPANISH.store(spanish, Ordering::Relaxed);
+}
+
 /// Whether messages go in Spanish.
 pub fn spanish() -> bool {
     SPANISH.load(Ordering::Relaxed)

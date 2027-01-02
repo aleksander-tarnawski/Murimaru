@@ -6,6 +6,9 @@
 #
 #   scripts/compile.sh                 builds murimaru (the client): what changes from one day to the next
 #   scripts/compile.sh node            also builds murimaru-node, into release/murimaru-node.new
+#   scripts/compile.sh wallet          also builds murimaru-wallet, the window, on this computer (needs GTK 4:
+#                                      on Arch, pacman -S gtk4 base-devel). It links this system's GTK, so it
+#                                      is for this Linux and similar ones, not static like the others
 #   scripts/compile.sh --upload        and then uploads murimaru and SHA256SUMS to the GitHub Release
 #   scripts/compile.sh --rebuild-image builds the build image again (new Rust, new packages)
 #
@@ -21,6 +24,7 @@ RELEASE="$ROOT/release"
 IMAGE="murimaru-build"
 TAG="${RELEASE_TAG:-tesutonetto-wan-r1}"
 NODE=0
+WALLET=0
 UPLOAD=0
 REBUILD=0
 for arg in "$@"; do
@@ -28,7 +32,8 @@ for arg in "$@"; do
     node) NODE=1 ;;
     --upload) UPLOAD=1 ;;
     --rebuild-image) REBUILD=1 ;;
-    -h | --help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    wallet) WALLET=1 ;;
+    -h | --help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $arg (see scripts/compile.sh --help)" >&2; exit 1 ;;
   esac
 done
@@ -76,12 +81,21 @@ echo "Building: $PACKAGES"
     chown $OWNER /src/release/murimaru*
   '
 
+# The window: built here, against this system's GTK (it cannot be static).
+if [ "$WALLET" = 1 ]; then
+  echo "Building the window (murimaru-wallet) on this computer..."
+  command -v cargo > /dev/null || { echo "cargo is missing: install Rust (rustup)" >&2; exit 1; }
+  pkg-config --exists gtk4 || { echo "GTK 4 is missing: on Arch, sudo pacman -S gtk4 base-devel" >&2; exit 1; }
+  (cd "$ROOT/chain" && CARGO_TARGET_DIR="$ROOT/chain/target-wallet" cargo build --release -p murimaru-client --features gtk)
+  strip -o "$RELEASE/murimaru-wallet" "$ROOT/chain/target-wallet/release/murimaru"
+fi
+
 # The template of the network goes with the binaries.
 cp "$ROOT/chain/node/tesutonetto-wan.json" "$RELEASE/tesutonetto-wan.json"
 
 cd "$RELEASE"
 files=()
-for f in murimaru murimaru-node tesutonetto-wan.json; do [ -f "$f" ] && files+=("$f"); done
+for f in murimaru murimaru-node murimaru-wallet tesutonetto-wan.json; do [ -f "$f" ] && files+=("$f"); done
 sha256sum "${files[@]}" > SHA256SUMS
 echo
 cat SHA256SUMS
@@ -99,6 +113,8 @@ if [ "$UPLOAD" = 1 ]; then
   [ -f murimaru-node ] || { echo "release/murimaru-node is missing: put the published node there first" >&2; exit 1; }
   command -v gh > /dev/null || { echo "gh is missing: install github-cli and run gh auth login" >&2; exit 1; }
   # Only what does not touch the genesis: the client and the checksums.
-  gh release upload "$TAG" murimaru SHA256SUMS --clobber --repo aleksander-tarnawski/Murimaru
-  echo "Uploaded to the release $TAG: murimaru, SHA256SUMS"
+  up=(murimaru SHA256SUMS)
+  [ -f murimaru-wallet ] && up+=(murimaru-wallet)
+  gh release upload "$TAG" "${up[@]}" --clobber --repo aleksander-tarnawski/Murimaru
+  echo "Uploaded to the release $TAG: ${up[*]}"
 fi

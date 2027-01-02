@@ -191,12 +191,17 @@ pub async fn connect(dir: &Path, node: &str, boot: &Path, account_file: &Path, c
     let epoch = gate.epoch().await?;
     {
         let relays = gate.relays().await?;
-        let mut d = directory.write().expect("directory");
-        d.replace(relays);
+        let mut seeds = Vec::new();
         for e in [epoch, epoch + 1] {
             if let Some(seed) = gate.epoch_seed(e).await? {
-                d.set_seed(e, seed);
+                seeds.push((e, seed));
             }
+        }
+        // The lock is taken only once everything is read: it is not held across an await.
+        let mut d = directory.write().expect("directory");
+        d.replace(relays);
+        for (e, seed) in seeds {
+            d.set_seed(e, seed);
         }
     }
     let (tide_tx, tide) = watch::channel(Tide { epoch, members: 0 });

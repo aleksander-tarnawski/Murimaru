@@ -8,6 +8,8 @@ mod access;
 mod explorer;
 mod faucet;
 mod gates;
+#[cfg(feature = "gtk")]
+mod gui;
 mod account;
 mod audit;
 mod chain;
@@ -93,6 +95,8 @@ Test networks:
       --behind-proxy yes                     take the IP from X-Forwarded-For (your own reverse proxy)
       --fund tT…=\"100 MRMR\",tT…              keep these accounts at least at that balance (each round)
                                              It also serves /relays.txt, the relays for --network
+  murimaru wallet                            The wallet in a window (murimaru-wallet): balance, sending,
+                                             Himemaru and names
   murimaru explorer                          Block explorer: blocks, accounts, relays and names
       --listen 127.0.0.1:8788                where it listens (to publish it, behind a reverse proxy)
 
@@ -172,6 +176,8 @@ Redes de prueba:
       --behind-proxy yes                     toma la IP de X-Forwarded-For (tu propio proxy web)
       --fund tT…=\"100 MRMR\",tT…              mantiene esas cuentas con al menos ese saldo (cada ronda)
                                              También sirve /relays.txt, los relevos para --network
+  murimaru wallet                            La billetera en una ventana (murimaru-wallet): saldo, envíos,
+                                             Himemaru y nombres
   murimaru explorer                          Explorador de bloques: bloques, cuentas, relevos y nombres
       --listen 127.0.0.1:8788                dónde escucha (para publicarlo, detrás de un proxy web)
 
@@ -202,7 +208,9 @@ async fn main() {
     let all: Vec<String> = std::env::args().skip(1).collect();
     lang::choose(&all);
     let mut words = all.into_iter().peekable();
-    let command = words.next().unwrap_or_default();
+    // Started as murimaru-wallet (a copy or link of the same program): the window.
+    let wallet = std::env::args().next().is_some_and(|p| p.ends_with("murimaru-wallet"));
+    let command = if wallet && words.peek().is_none_or(|w| w.starts_with("--")) { "wallet".to_string() } else { words.next().unwrap_or_default() };
     let subject = words.next_if(|w| !w.starts_with("--"));
     if matches!(command.as_str(), "" | "help" | "--help" | "-h") {
         print!("{}", lang::ts(HELP, HELP_ES));
@@ -249,7 +257,7 @@ fn lock(dir: &Path, name: &str) -> Result<std::fs::File, String> {
 async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), String> {
     let known = [
         "account", "send", "relay", "service", "proxy", "visit", "name", "channels", "producers", "measures",
-        "audit", "private", "shield", "invoice", "pay", "unshield", "faucet", "address", "explorer",
+        "audit", "private", "shield", "invoice", "pay", "unshield", "faucet", "address", "explorer", "wallet",
     ];
     if !known.contains(&command) {
         return Err(t!("there is no command \"{command}\"; see murimaru help", "no existe la orden «{command}»; mirá murimaru help"));
@@ -260,6 +268,8 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
     // Looking at the account or registering a name does not touch the channels.
     let _lock = match command {
         "account" | "send" | "name" | "producers" | "measures" | "faucet" | "address" | "explorer" => None,
+        // The window uses the private wallet: it keeps it while open.
+        "wallet" => Some(lock(&dir, "himemaru-in-use")?),
         // Closing the purse returns a note to the private wallet.
         "channels" => Some(lock(&dir, "himemaru-in-use")?),
         // The private wallet has its own lock: it can be used while a relay uses the folder.
@@ -268,6 +278,16 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
     };
     let given = args.get("account-file").map(PathBuf::from);
     let account_file = given.clone().unwrap_or(dir.join("account"));
+    if command == "wallet" {
+        #[cfg(feature = "gtk")]
+        return gui::run(args, &dir, &account_file, given.is_none());
+        #[cfg(not(feature = "gtk"))]
+        return Err(lang::ts(
+            "this murimaru was built without the window; use murimaru-wallet (or build with --features gtk)",
+            "este murimaru se compiló sin la ventana; usá murimaru-wallet (o compilá con --features gtk)",
+        )
+        .into());
+    }
     if command == "address" {
         // No node needed: the account file alone (it is created if missing).
         let id = account::load(&account_file, given.is_none())?.account();
@@ -276,24 +296,7 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
         return Ok(());
     }
     let node = args.get("node").unwrap_or(LOCAL_NODE);
-    let chain = match args.get("node") {
-        // Through the Murimaru network: first the gate of a bootstrap relay, then the node's site.
-        Some(site) if access::is_site(site) => {
-            let boot = args.get("bootstrap").map(PathBuf::from).unwrap_or(dir.join("bootstrap"));
-            access::connect(&dir, site, &boot, &account_file, given.is_none()).await?
-        }
-        Some(url) => Arc::new(Chain::connect(url, account::load(&account_file, given.is_none())?).await?),
-        // No node given: the one on this machine if it answers; if not, the network's bootstrap gate (B106).
-        None if local_node_answers().await => Arc::new(Chain::connect(LOCAL_NODE, account::load(&account_file, given.is_none())?).await?),
-        None => {
-            let known = networks::chosen(args.get("network"))?;
-            eprintln!("{}", t!("No node on this machine: going to {} through the Murimaru network.", "No hay un nodo en esta máquina: voy a {} por la red de Murimaru.", known.name));
-            {
-                let found = networks::gates(known).await?;
-                access::connect_gate(found.relays, found.genesis, &account_file, given.is_none()).await?
-            }
-        }
-    };
+    let chain = open_chain(args, &dir, &account_file, given.is_none()).await?;
     let need = |what: &str| subject.ok_or(t!("{what} is missing; see murimaru help", "falta {what}; mirá murimaru help"));
     // Long-running commands follow the rounds of a test network: when the node moves to a new round
     // (a new genesis), they start again on it (DECISIONS B102).
@@ -497,11 +500,52 @@ async fn run(command: &str, subject: Option<&str>, args: &Args) -> Result<(), St
     }
 }
 
+/// Connects to the chain as the options say: `--node`, or the node on this machine, or the network's gates.
+pub(crate) async fn open_chain(args: &Args, dir: &Path, account_file: &Path, create: bool) -> Result<Arc<Chain>, String> {
+    let chain = match args.get("node") {
+        // Through the Murimaru network: first the gate of a bootstrap relay, then the node's site.
+        Some(site) if access::is_site(site) => {
+            let boot = args.get("bootstrap").map(PathBuf::from).unwrap_or(dir.join("bootstrap"));
+            access::connect(dir, site, &boot, account_file, create).await?
+        }
+        Some(url) => Arc::new(Chain::connect(url, account::load(account_file, create)?).await?),
+        // No node given: the one on this machine if it answers; if not, the network's bootstrap gate (B106).
+        None if local_node_answers().await => Arc::new(Chain::connect(LOCAL_NODE, account::load(account_file, create)?).await?),
+        None => {
+            let known = networks::chosen(args.get("network"))?;
+            eprintln!("{}", t!("No node on this machine: going to {} through the Murimaru network.", "No hay un nodo en esta máquina: voy a {} por la red de Murimaru.", known.name));
+            {
+                let found = networks::gates(known).await?;
+                access::connect_gate(found.relays, found.genesis, account_file, create).await?
+            }
+        }
+    };
+    Ok(chain)
+}
+
 async fn name(chain: &Chain, dir: &Path, name: &str, args: &Args) -> Result<(), String> {
-    let (label, ext) = visit::parse_name(name)?;
     let years = args.get_u64("years", 1)?;
     let address = match args.get("address") {
-        Some(a) => a.parse().map_err(|e| format!("--address: {e}"))?,
+        Some(a) => Some(a.parse().map_err(|e| format!("--address: {e}"))?),
+        None => None,
+    };
+    register_name(chain, dir, name, years, address, &|line| println!("{line}")).await?;
+    Ok(())
+}
+
+/// Registers `name` (if this account does not hold it yet) and points it at `address`, or at the site of this
+/// data folder. `say` receives the progress. Returns the address it points to.
+pub(crate) async fn register_name(
+    chain: &Chain,
+    dir: &Path,
+    name: &str,
+    years: u64,
+    address: Option<mr_addr::Address>,
+    say: &(dyn Fn(String) + Send + Sync),
+) -> Result<mr_addr::Address, String> {
+    let (label, ext) = visit::parse_name(name)?;
+    let address = match address {
+        Some(a) => a,
         None => *mr_hs::Service::new(service::identity(dir)?).address(),
     };
     let raw = || bytes(label.as_str());
@@ -516,17 +560,17 @@ async fn name(chain: &Chain, dir: &Path, name: &str, args: &Args) -> Result<(), 
         chain.call(Call("Names", "commit", vec![bytes(hash)])).await?;
         // Ten blocks of waiting, and a few more in case the commitment ends up in a later block.
         let ready = chain.block().await? + 13;
-        println!("{}", lang::ts("Commitment published. Registration follows in a minute; do not close the program.", "Compromiso publicado. El registro sigue en un minuto, no cierres el programa."));
+        say(lang::ts("Commitment published. Registration follows in a minute; do not close the program.", "Compromiso publicado. El registro sigue en un minuto, no cierres el programa.").into());
         while chain.block().await? < ready {
             tokio::time::sleep(Duration::from_secs(3)).await;
         }
         let args = vec![raw(), extension(ext), Value::bool(false), Value::u128(years.into()), bytes(salt)];
         chain.call(Call("Names", "register", args)).await?;
-        println!("{}", t!("Registered {name} for {years} year(s).", "Registrado {name} por {years} año(s)."));
+        say(t!("Registered {name} for {years} year(s).", "Registrado {name} por {years} año(s)."));
     }
     target().await?;
-    println!("{}", t!("{name} points to {address}.muri32", "{name} apunta a {address}.muri32"));
-    Ok(())
+    say(t!("{name} points to {address}.muri32", "{name} apunta a {address}.muri32"));
+    Ok(address)
 }
 
 async fn producers(chain: &Chain) -> Result<(), String> {

@@ -55,15 +55,15 @@ struct Explorer {
 }
 
 #[derive(DecodeAsType)]
-struct AccountInfo {
-    nonce: u32,
-    data: AccountData,
+pub(crate) struct AccountInfo {
+    pub(crate) nonce: u32,
+    pub(crate) data: AccountData,
 }
 
 #[derive(DecodeAsType)]
-struct AccountData {
-    free: u128,
-    reserved: u128,
+pub(crate) struct AccountData {
+    pub(crate) free: u128,
+    pub(crate) reserved: u128,
 }
 
 #[derive(DecodeAsType)]
@@ -74,17 +74,17 @@ struct StoredRelay {
 }
 
 #[derive(DecodeAsType)]
-struct StoredName {
-    owner: [u8; 32],
-    primary: Ext,
-    twin_claimed: bool,
-    muri: Option<Vec<u8>>,
-    maru: Option<Vec<u8>>,
-    expires: u64,
+pub(crate) struct StoredName {
+    pub(crate) owner: [u8; 32],
+    pub(crate) primary: Ext,
+    pub(crate) twin_claimed: bool,
+    pub(crate) muri: Option<Vec<u8>>,
+    pub(crate) maru: Option<Vec<u8>>,
+    pub(crate) expires: u64,
 }
 
 #[derive(DecodeAsType, Clone, Copy, PartialEq, Eq)]
-enum Ext {
+pub(crate) enum Ext {
     Muri,
     Maru,
 }
@@ -609,7 +609,7 @@ fn ext_name(e: Ext) -> &'static str {
 }
 
 /// "name.muri", and "+ .maru" when the holder also claimed the twin.
-fn full_name(label: &str, n: &StoredName) -> String {
+pub(crate) fn full_name(label: &str, n: &StoredName) -> String {
     let main = ext_name(n.primary);
     if n.twin_claimed {
         let twin = ext_name(if n.primary == Ext::Muri { Ext::Maru } else { Ext::Muri });
