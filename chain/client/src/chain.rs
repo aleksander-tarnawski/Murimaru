@@ -192,9 +192,19 @@ pub struct Chain {
     /// A public test network in rounds (TesutonettoWAN…), as the chain records it.
     public_test: bool,
     submit: Mutex<()>,
+    /// The local port that leads to the node through the network, when that is the way: it lives as long
+    /// as the connection.
+    bridge: Option<crate::tunnel::Bridge>,
 }
 
 impl Chain {
+    /// Connects through `bridge` (a link left on a local port) and keeps it open while the connection lives.
+    pub async fn connect_bridged(bridge: crate::tunnel::Bridge, signer: Signer) -> Result<Chain, String> {
+        let mut chain = Chain::connect(&bridge.url, signer).await?;
+        chain.bridge = Some(bridge);
+        Ok(chain)
+    }
+
     /// Connects to the node at `url` and signs with `signer`.
     pub async fn connect(url: &str, signer: Signer) -> Result<Chain, String> {
         let fail = |e: String| t!("could not connect to the node {url}: {e}", "no se pudo conectar con el nodo {url}: {e}");
@@ -218,7 +228,7 @@ impl Chain {
             }
         }
         let network = if kind == "Live" { Network::Main } else { Network::Test };
-        let mut chain = Chain { api, rpc: methods, raw: rpc, signer, network, public_test: false, submit: Mutex::new(()) };
+        let mut chain = Chain { api, rpc: methods, raw: rpc, signer, network, public_test: false, submit: Mutex::new(()), bridge: None };
         if let Some(recorded) = chain.fetch_value::<Value>("Network", "Network").await.ok().flatten() {
             if let ValueDef::Variant(v) = &recorded.value {
                 chain.network = if v.name == "Main" { Network::Main } else { Network::Test };

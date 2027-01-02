@@ -27,6 +27,9 @@ use crate::visit::Visitor;
 const POLL: Duration = Duration::from_millis(15);
 /// Circuits at a time through a relay's gate.
 const MAX_GATES: usize = 64;
+/// A gate circuit that brings nothing for this long is closed. A client that is following the chain asks
+/// something every block; an idle one builds another circuit when it needs it.
+const GATE_IDLE: Duration = Duration::from_secs(30 * 60);
 
 /// Which way a pipe goes.
 pub enum Link {
@@ -127,13 +130,26 @@ impl Link {
     }
 }
 
+/// A link left on a local port. Dropping it closes the port and the link: whoever connects through it keeps
+/// it alive (the faucet's probes used to leave their circuits open forever, and a gate fills up at 64).
+pub struct Bridge {
+    pub url: String,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for Bridge {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
 /// Leaves `link` on a local port and returns the address for the blockchain client.
-pub async fn bridge(mut link: Link) -> Result<String, String> {
+pub async fn bridge(mut link: Link) -> Result<Bridge, String> {
     // The first path is built right away: it may take a while (channels to open), and errors show here.
     link.open().await?;
     let listener = TcpListener::bind("127.0.0.1:0").await.map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-    tokio::spawn(async move {
+    let task = tokio::spawn(async move {
         loop {
             let (tcp, _) = crate::http::accept(&listener).await;
             if let Err(e) = link.open().await {
@@ -147,7 +163,7 @@ pub async fn bridge(mut link: Link) -> Result<String, String> {
             }
         }
     });
-    Ok(format!("ws://127.0.0.1:{port}"))
+    Ok(Bridge { url: format!("ws://127.0.0.1:{port}"), task })
 }
 
 /// Passes bytes between the local connection and the pipe until one of them closes.
@@ -200,9 +216,13 @@ pub async fn gateway(mut gates: mpsc::UnboundedReceiver<GateBytes>, keeper: Gate
     // Each circuit's pipe and the task that reads the node's answers. Dropping the sender alone would only
     // half-close the connection to the node: the reader is aborted too, so the connection really closes.
     let mut open: HashMap<(NodeId, u32), (mpsc::UnboundedSender<Vec<u8>>, tokio::task::JoinHandle<()>)> = HashMap::new();
+    // When each circuit last brought something: a circuit idle for long is closed, so that clients that
+    // vanish without closing (or a misbehaving one) cannot fill the gate.
+    let mut last: HashMap<(NodeId, u32), std::time::Instant> = HashMap::new();
     while let Some(GateBytes { circuit, data }) = gates.recv().await {
-        open.retain(|_, (tx, reader)| {
-            let alive = !tx.is_closed() && !reader.is_finished();
+        last.retain(|_, seen| seen.elapsed() < GATE_IDLE);
+        open.retain(|key, (tx, reader)| {
+            let alive = !tx.is_closed() && !reader.is_finished() && last.contains_key(key);
             if !alive {
                 reader.abort();
             }
@@ -213,8 +233,10 @@ pub async fn gateway(mut gates: mpsc::UnboundedReceiver<GateBytes>, keeper: Gate
             if let Some((_, reader)) = open.remove(&circuit) {
                 reader.abort();
             }
+            last.remove(&circuit);
             continue;
         }
+        last.insert(circuit, std::time::Instant::now());
         if !open.contains_key(&circuit) {
             if open.len() >= MAX_GATES {
                 keeper.reply(circuit, Vec::new());

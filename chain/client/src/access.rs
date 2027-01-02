@@ -117,8 +117,7 @@ async fn through_gate(relays: Vec<RelayEntry>, relay_id: NodeId, signer: account
         let gates = Directory::shared(DEFAULT_GENESIS);
         gates.write().expect("directory").replace(relays);
         let net = NetClient::start(random_bytes::<32>(), gates).await.map_err(|e| e.to_string())?;
-        let url = bridge(Link::gate(net, relay_id)).await?;
-        Chain::connect(&url, signer).await
+        Chain::connect_bridged(bridge(Link::gate(net, relay_id)).await?, signer).await
     };
     match tokio::time::timeout(GATE_TIMEOUT, once).await {
         Ok(result) => result,
@@ -211,7 +210,7 @@ pub async fn connect(dir: &Path, node: &str, boot: &Path, account_file: &Path, c
     let mut net = NetClient::start(random_bytes::<32>(), directory.clone()).await.map_err(|e| e.to_string())?;
     net.set_payer(payer);
     let url = bridge(Link::site(Visitor::bare(net, directory.clone(), tide, address))).await?;
-    let chain = Arc::new(Chain::connect(&url, account::load(account_file, create)?).await?);
+    let chain = Arc::new(Chain::connect_bridged(url, account::load(account_file, create)?).await?);
     if chain.genesis() != gate.genesis() {
         return Err(crate::lang::ts("the node's site is on another chain than the bootstrap relay", "el sitio del nodo es de otra cadena que el relevo de arranque").to_string());
     }

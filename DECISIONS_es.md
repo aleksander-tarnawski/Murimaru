@@ -696,6 +696,11 @@ Versión en inglés: `DECISIONS.md`, con la misma numeración (el código cita l
      `MURIMARU_GATES_SIGNER` sirven para probar una red propia.
    - Pendiente: un cliente ligero que verifique él mismo las firmas ML-DSA de finalidad del comité (B99), para
      que alcance una sola puerta y ninguna pueda mentir sobre la cadena.
+   - **Arreglado el 2 de enero:** cada prueba dejaba su circuito abierto (el puerto local que lleva a la puerta
+     nunca se cerraba), así que tras unas 64 pruebas la puerta del VPS se llenó y a todo cliente le contestaba
+     cerrando. Ahora la conexión es dueña de su puerto local y lo cierra al terminar, y además una puerta cierra
+     cualquier circuito que pase 30 minutos sin traer nada, así que ningún cliente puede llenarla desapareciendo
+     sin avisar.
    - Solo cambiaron el cliente y el grifo.
 
 109. **Una billetera en una ventana** (pedido: billetera gráfica; GTK, no Qt; primero Linux). `murimaru wallet`,

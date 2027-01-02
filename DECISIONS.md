@@ -650,6 +650,10 @@ Spanish version: `DECISIONS_es.md`, with the same numbering (the code cites entr
      `MURIMARU_GATES_SIGNER` serve to try a network of one's own.
    - Still to do: a light client that checks the committee's ML-DSA finality signatures itself (B99), so that a
      single gate is enough and none can lie about the chain.
+   - **Fixed on 2 January:** each probe left its circuit open (the local port that leads to the gate was never
+     closed), so after about 64 probes the VPS gate was full and answered every client by closing. Now the
+     connection owns its local port and closes it when it ends, and a gate also closes any circuit that brings
+     nothing for 30 minutes, so no client can fill it by vanishing without saying so.
    - Only the client and the faucet changed.
 
 109. **A wallet in a window** (asked: a graphical wallet; GTK, not Qt; Linux first). `murimaru wallet`, or the
